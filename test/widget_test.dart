@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:proyek_2_setor_in/main.dart';
 import 'package:proyek_2_setor_in/screens/auth/harga_sampah_screen.dart';
+import 'package:proyek_2_setor_in/screens/auth/otp_screen.dart';
 import 'package:proyek_2_setor_in/screens/auth/register_screen.dart';
 import 'package:proyek_2_setor_in/screens/auth/setor_sampah_screen.dart';
 import 'package:proyek_2_setor_in/screens/auth/dashboard_screen.dart';
@@ -210,5 +211,29 @@ void main() {
     expect(find.textContaining('Jangan kirim email'), findsOneWidget);
     expect(find.textContaining('Saya bisa membantu tentang pemilahan'), findsOneWidget);
     expect(find.text('Tulis pertanyaan…'), findsOneWidget);
+  });
+
+  testWidgets('OTP screen shows resend cooldown, enables resend button, and supports 6-digit paste',
+      (tester) async {
+    await tester.pumpWidget(const MaterialApp(
+      home: OtpScreen(
+        email: 'nasabah@example.com',
+        source: 'register',
+        initialCooldownSeconds: 2,
+      ),
+    ));
+
+    expect(find.textContaining('kirim ulang dalam 2d'), findsOneWidget);
+    expect(find.text('Kirim ulang OTP'), findsNothing);
+
+    // Paste 6 digit ke kotak pertama harus terdistribusi ke 6 kotak
+    await tester.enterText(find.byType(TextField).first, '482910');
+    await tester.pump();
+    final fields = tester.widgetList<TextField>(find.byType(TextField)).toList();
+    expect(fields.map((f) => f.controller?.text).join(), '482910');
+
+    // Setelah cooldown selesai, tombol Kirim ulang OTP muncul
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.text('Kirim ulang OTP'), findsOneWidget);
   });
 }

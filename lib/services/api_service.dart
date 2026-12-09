@@ -56,6 +56,15 @@ class ApiService {
     }
   }
 
+  Map<String, dynamic> _decodeJsonObject(String body) {
+    try {
+      final decoded = jsonDecode(body);
+      if (decoded is Map<String, dynamic>) return decoded;
+      if (decoded is Map) return Map<String, dynamic>.from(decoded);
+    } catch (_) {}
+    return <String, dynamic>{};
+  }
+
   Future<Map<String, dynamic>> register({
     required String nama,
     required String email,
@@ -65,76 +74,149 @@ class ApiService {
     required String noTelepon,
   }) async {
     try {
-      final response = await http.post(
-        Uri.parse('$baseUrl/register'),
-        headers: {
-          'Content-Type': 'application/json',
-          'Accept': 'application/json',
-        },
-        body: jsonEncode({
-          'nama': nama,
-          'alamat': alamat,
-          'email': email,
-          'password': password,
-          'password_confirmation': passwordConfirmation,
-          'no_telepon': noTelepon,
-        }),
-      );
+      final response = await http
+          .post(
+            Uri.parse('$baseUrl/register'),
+            headers: {
+              'Content-Type': 'application/json',
+              'Accept': 'application/json',
+            },
+            body: jsonEncode({
+              'nama': nama,
+              'alamat': alamat,
+              'email': email,
+              'password': password,
+              'password_confirmation': passwordConfirmation,
+              'no_telepon': noTelepon,
+            }),
+          )
+          .timeout(const Duration(seconds: 25));
 
-      final data = jsonDecode(response.body);
+      final data = _decodeJsonObject(response.body);
 
       if (response.statusCode == 201 && data['status'] == true) {
-        return {'success': true, 'message': data['message']};
+        final payload = data['data'] is Map
+            ? Map<String, dynamic>.from(data['data'] as Map)
+            : <String, dynamic>{};
+        return {
+          'success': true,
+          'message': data['message']?.toString() ??
+              'Registrasi berhasil. Kode OTP telah dikirim ke email Anda.',
+          'expired_in_seconds': payload['expired_in_seconds'] is num
+              ? (payload['expired_in_seconds'] as num).toInt()
+              : 300,
+          'resend_after_seconds': payload['resend_after_seconds'] is num
+              ? (payload['resend_after_seconds'] as num).toInt()
+              : 60,
+        };
       } else {
         // Jika error dari validasi laravel (422)
-        if (data['errors'] != null) {
+        if (data['errors'] is Map && (data['errors'] as Map).isNotEmpty) {
           final errorValues = (data['errors'] as Map).values.first;
+          final firstMessage = errorValues is List && errorValues.isNotEmpty
+              ? errorValues.first.toString()
+              : errorValues?.toString();
           return {
             'success': false,
-            'message': errorValues[0] ?? 'Terjadi kesalahan'
+            'message': firstMessage ?? 'Terjadi kesalahan validasi',
           };
         }
         return {
           'success': false,
-          'message': data['message'] ?? 'Registrasi gagal'
+          'message': data['message']?.toString() ?? 'Registrasi gagal',
         };
       }
     } catch (e) {
       return {
         'success': false,
-        'message': 'Tidak dapat terhubung ke server: $e'
+        'message': 'Tidak dapat terhubung ke server: $e',
+      };
+    }
+  }
+
+  Future<Map<String, dynamic>> resendOtp(String email) async {
+    try {
+      final response = await http
+          .post(
+            Uri.parse('$baseUrl/resend-otp'),
+            headers: {
+              'Content-Type': 'application/json',
+              'Accept': 'application/json',
+            },
+            body: jsonEncode({
+              'email': email,
+            }),
+          )
+          .timeout(const Duration(seconds: 25));
+
+      final data = _decodeJsonObject(response.body);
+
+      if (response.statusCode == 200 && data['status'] == true) {
+        final payload = data['data'] is Map
+            ? Map<String, dynamic>.from(data['data'] as Map)
+            : <String, dynamic>{};
+        return {
+          'success': true,
+          'message': data['message']?.toString() ??
+              'Kode OTP baru telah dikirim ke email Anda.',
+          'resend_after_seconds': payload['resend_after_seconds'] is num
+              ? (payload['resend_after_seconds'] as num).toInt()
+              : 60,
+        };
+      }
+
+      return {
+        'success': false,
+        'message': data['message']?.toString() ??
+            'Gagal mengirim ulang kode OTP. Silakan coba lagi.',
+        if (data['retry_after'] is num)
+          'retry_after': (data['retry_after'] as num).toInt(),
+      };
+    } catch (e) {
+      return {
+        'success': false,
+        'message': 'Tidak dapat terhubung ke server: $e',
       };
     }
   }
 
   Future<Map<String, dynamic>> verifyOtp(String email, String kodeOtp) async {
     try {
-      final response = await http.post(
-        Uri.parse('$baseUrl/verify-otp'),
-        headers: {
-          'Content-Type': 'application/json',
-          'Accept': 'application/json',
-        },
-        body: jsonEncode({
-          'email': email,
-          'kode_otp': kodeOtp,
-        }),
-      );
+      final response = await http
+          .post(
+            Uri.parse('$baseUrl/verify-otp'),
+            headers: {
+              'Content-Type': 'application/json',
+              'Accept': 'application/json',
+            },
+            body: jsonEncode({
+              'email': email,
+              'kode_otp': kodeOtp,
+            }),
+          )
+          .timeout(const Duration(seconds: 20));
 
-      final data = jsonDecode(response.body);
+      final data = _decodeJsonObject(response.body);
 
       if (response.statusCode == 200 && data['status'] == true) {
-        return {'success': true, 'message': data['message']};
+        return {
+          'success': true,
+          'message': data['message']?.toString() ??
+              'Akun berhasil diverifikasi. Silakan login.',
+        };
       } else {
         return {
           'success': false,
-          'message': data['message'] ?? 'OTP tidak valid atau sudah kadaluwarsa'
+          'message': data['message']?.toString() ??
+              'OTP tidak valid atau sudah kadaluwarsa',
+          if (data['sisa_percobaan'] is num)
+            'sisa_percobaan': (data['sisa_percobaan'] as num).toInt(),
         };
       }
     } catch (e) {
       return {
         'success': false,
-        'message': 'Tidak dapat terhubung ke server: $e'
+        'message': 'Tidak dapat terhubung ke server: $e',
       };
     }
   }

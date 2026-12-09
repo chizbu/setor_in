@@ -39,7 +39,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     if (!_formKey.currentState!.validate()) return;
     FocusScope.of(context).unfocus();
     setState(() => _loading = true);
-    final email = _email.text.trim();
+    final email = _email.text.trim().toLowerCase();
     final result = await ApiService().register(
       nama: _nama.text.trim(),
       email: email,
@@ -51,8 +51,19 @@ class _RegisterScreenState extends State<RegisterScreen> {
     if (!mounted) return;
     setState(() => _loading = false);
     if (result['success'] == true) {
-      Navigator.push(context, MaterialPageRoute(
-          builder: (_) => OtpScreen(email: email, source: 'register')));
+      final resendAfter = result['resend_after_seconds'] is int
+          ? result['resend_after_seconds'] as int
+          : 60;
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => OtpScreen(
+            email: email,
+            source: 'register',
+            initialCooldownSeconds: resendAfter,
+          ),
+        ),
+      );
       return;
     }
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
