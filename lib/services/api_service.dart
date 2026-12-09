@@ -84,25 +84,7 @@ class ApiService {
       final data = jsonDecode(response.body);
 
       if (response.statusCode == 201 && data['status'] == true) {
-        final token = data['access_token']?.toString();
-        final hasToken = token != null && token.isNotEmpty;
-        if (hasToken) {
-          final prefs = await SharedPreferences.getInstance();
-          await prefs.setString('token', token);
-          if (data['user'] is Map) {
-            await prefs.setString(
-                'user_name', data['user']['nama']?.toString() ?? nama);
-            await prefs.setString(
-                'user_email', data['user']['email']?.toString() ?? email);
-            await prefs.setString(
-                'user_role', data['user']['role']?.toString() ?? 'nasabah');
-          }
-        }
-        return {
-          'success': true,
-          'message': data['message'] ?? 'Registrasi berhasil',
-          'has_token': hasToken,
-        };
+        return {'success': true, 'message': data['message']};
       } else {
         // Jika error dari validasi laravel (422)
         if (data['errors'] != null) {

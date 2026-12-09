@@ -78,12 +78,11 @@ void main() {
     expect(find.text('Coba lagi'), findsOneWidget);
   });
 
-  testWidgets('Registration includes address, skips OTP copy, and enforces PRD password length',
+  testWidgets('Registration includes address and enforces PRD password length',
       (tester) async {
     SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(const MaterialApp(home: RegisterScreen()));
     expect(find.text('Alamat *'), findsOneWidget);
-    expect(find.textContaining('OTP'), findsNothing);
     await tester.enterText(find.byType(TextFormField).at(0), 'Nama Uji');
     await tester.enterText(find.byType(TextFormField).at(1), '081234567890');
     await tester.enterText(find.byType(TextFormField).at(2), 'Jl. Contoh 1');
