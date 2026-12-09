@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../services/api_service.dart';
 import 'app_theme.dart';
+import 'dashboard_screen.dart';
 import 'login_screen.dart';
-import 'otp_screen.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -51,8 +51,25 @@ class _RegisterScreenState extends State<RegisterScreen> {
     if (!mounted) return;
     setState(() => _loading = false);
     if (result['success'] == true) {
-      Navigator.push(context, MaterialPageRoute(
-          builder: (_) => OtpScreen(email: email, source: 'register')));
+      final hasToken = result['has_token'] == true;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(
+          result['message']?.toString() ??
+              (hasToken
+                  ? 'Akun berhasil dibuat.'
+                  : 'Akun berhasil dibuat. Silakan masuk.'),
+        ),
+        backgroundColor: kPrimary,
+        behavior: SnackBarBehavior.floating,
+      ));
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(
+          builder: (_) =>
+              hasToken ? const DashboardScreen() : const LoginScreen(),
+        ),
+        (route) => false,
+      );
       return;
     }
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -146,7 +163,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           const Text('Buat akun Setor.in', style: TextStyle(
                               color: kText, fontSize: 19.8, fontWeight: FontWeight.w800)),
                           const SizedBox(height: 3),
-                          const Text('Daftar sebagai nasabah Rumah Hijau. Email dipakai untuk verifikasi OTP.',
+                          const Text('Daftar sebagai nasabah Rumah Hijau untuk mulai memilah dan menyetor sampah.',
                               style: TextStyle(color: kTextSoft, fontSize: 12.5, height: 1.4)),
                           const SizedBox(height: 14),
                           _field(label: 'Nama lengkap', controller: _nama, hint: 'Nama sesuai identitas', icon: Icons.person_outline_rounded, capitalization: TextCapitalization.words),
