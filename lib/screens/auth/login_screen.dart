@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../services/api_service.dart';
 import 'app_theme.dart';
+import 'captcha_field.dart';
 import 'dashboard_screen.dart';
 import 'register_screen.dart';
 import 'resetpassword_screen.dart';
@@ -17,6 +18,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
+  final _captchaController = TextEditingController();
   bool _obscurePassword = true;
   bool _isLoading = false;
 
@@ -24,6 +26,7 @@ class _LoginScreenState extends State<LoginScreen> {
   void dispose() {
     _emailController.dispose();
     _passwordController.dispose();
+    _captchaController.dispose();
     super.dispose();
   }
 
@@ -176,6 +179,8 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                           validator: (value) => (value ?? '').isEmpty ? 'Kata sandi wajib diisi.' : null,
                         ),
+                        const SizedBox(height: 13),
+                        CaptchaField(controller: _captchaController),
                         Align(
                           alignment: Alignment.centerRight,
                           child: TextButton(

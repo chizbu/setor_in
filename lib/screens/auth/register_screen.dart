@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../services/api_service.dart';
 import 'app_theme.dart';
+import 'captcha_field.dart';
 import 'login_screen.dart';
 import 'otp_screen.dart';
 
@@ -20,6 +21,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _alamat = TextEditingController();
   final _password = TextEditingController();
   final _confirmation = TextEditingController();
+  final _captchaController = TextEditingController();
   bool _hidePassword = true;
   bool _hideConfirmation = true;
   bool _loading = false;
@@ -32,6 +34,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     _alamat.dispose();
     _password.dispose();
     _confirmation.dispose();
+    _captchaController.dispose();
     super.dispose();
   }
 
@@ -184,6 +187,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             if (value != _password.text) return 'Kata sandi belum sama.';
                             return null;
                           }),
+                          const SizedBox(height: 2),
+                          CaptchaField(controller: _captchaController),
                           const SizedBox(height: 2),
                           SizedBox(height: 46, child: FilledButton(
                             onPressed: _loading ? null : _register,
