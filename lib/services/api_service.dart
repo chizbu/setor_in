@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import '../screens/auth/user_data.dart';
 
 class ApiService {
   static final ApiService _instance = ApiService._internal();
@@ -648,12 +649,7 @@ class ApiService {
 
   // Fungsi Logout
   Future<void> logout() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove('token');
-    await prefs.remove('user_name');
-    await prefs.remove('user_email');
-    await prefs.remove('user_role');
-    await prefs.remove('setor_in_chat_history_v1');
+    await UserData().reset();
   }
 
   /// GET /api/nasabah/saldo — Ambil saldo, koin, dan riwayat penarikan
