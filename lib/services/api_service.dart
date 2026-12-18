@@ -647,9 +647,8 @@ class ApiService {
     return prefs.getString('token');
   }
 
-  // Fungsi Logout
   Future<void> logout() async {
-    await UserData().reset();
+    await UserData().clearSession();
   }
 
   /// GET /api/nasabah/saldo — Ambil saldo, koin, dan riwayat penarikan
