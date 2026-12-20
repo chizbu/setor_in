@@ -45,8 +45,10 @@ class _RiwayatTransaksiScreenState extends State<RiwayatTransaksiScreen> {
       _filteredAktivitas = _allAktivitas;
     } else if (_selectedFilter == 'Setoran') {
       _filteredAktivitas = _allAktivitas.where(_isSetoran).toList();
-    } else {
+    } else if (_selectedFilter == 'Tarik Saldo') {
       _filteredAktivitas = _allAktivitas.where(_isTukarSaldo).toList();
+    } else {
+      _filteredAktivitas = _allAktivitas.where(_isTopUp).toList();
     }
   }
 
@@ -67,6 +69,14 @@ class _RiwayatTransaksiScreenState extends State<RiwayatTransaksiScreen> {
         type.contains('penarikan') ||
         type.contains('tukar') ||
         type.contains('withdraw');
+  }
+
+  bool _isTopUp(dynamic item) {
+    final type = _typeOf(item);
+    return type.contains('top_up') ||
+        type.contains('topup') ||
+        type.contains('ewallet') ||
+        type.contains('e-wallet');
   }
 
   Color _getStatusColor(String? status) {
@@ -95,6 +105,8 @@ class _RiwayatTransaksiScreenState extends State<RiwayatTransaksiScreen> {
       case 'penarikan':
       case 'tukar_saldo':
         return Icons.account_balance_wallet_outlined;
+      case 'top_up_ewallet':
+        return Icons.phone_android_rounded;
       default:
         return Icons.history_rounded;
     }
@@ -108,6 +120,8 @@ class _RiwayatTransaksiScreenState extends State<RiwayatTransaksiScreen> {
       case 'penarikan':
       case 'tukar_saldo':
         return kInfo;
+      case 'top_up_ewallet':
+        return kPrimary;
       default:
         return kTextSoft;
     }
@@ -282,7 +296,7 @@ class _RiwayatTransaksiScreenState extends State<RiwayatTransaksiScreen> {
   }
 
   Widget _buildFilterBar() {
-    final filters = ['Semua', 'Setoran', 'Tarik Saldo'];
+    final filters = ['Semua', 'Setoran', 'Tarik Saldo', 'Top-up E-wallet'];
     return Container(
       height: 56,
       color: Colors.white,
@@ -358,10 +372,12 @@ class _RiwayatTransaksiScreenState extends State<RiwayatTransaksiScreen> {
             const SizedBox(height: 8),
             Text(
               _selectedFilter == 'Semua'
-                  ? 'Setoran dan penukaran saldo akan muncul di sini.'
+                  ? 'Setoran, tarik saldo, dan top-up e-wallet akan muncul di sini.'
                   : _selectedFilter == 'Setoran'
                       ? 'Setoran akan muncul di sini setelah dicatat petugas.'
-                      : 'Penukaran saldo akan muncul di sini setelah diajukan.',
+                      : _selectedFilter == 'Tarik Saldo'
+                          ? 'Penarikan saldo akan muncul di sini setelah diajukan.'
+                          : 'Top-up e-wallet akan muncul di sini setelah berhasil.',
               textAlign: TextAlign.center,
               style: const TextStyle(
                 fontSize: AppTypography.caption,

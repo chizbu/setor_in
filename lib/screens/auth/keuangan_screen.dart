@@ -655,41 +655,48 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
 
                           // Isi riwayat
                           Expanded(
-                            child: riwayat.isEmpty
-                                ? Column(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      Icon(Icons.receipt_long_outlined,
-                                          size: AppIconSize.md,
-                                          color: kTextSoft),
-                                      const SizedBox(height: 10),
-                                      Text(
-                                        'Belum ada transaksi',
-                                        style: TextStyle(
-                                            color: Colors.grey.shade400,
-                                            fontSize: AppTypography.caption),
+                            child: Container(
+                              decoration: BoxDecoration(
+                                color: Colors.grey.shade50,
+                                borderRadius: const BorderRadius.vertical(
+                                  top: Radius.circular(24),
+                                ),
+                              ),
+                              child: ListView.builder(
+                                controller: scrollController,
+                                physics: const AlwaysScrollableScrollPhysics(),
+                                padding:
+                                    const EdgeInsets.fromLTRB(20, 8, 20, 40),
+                                itemCount: riwayat.isEmpty ? 1 : riwayat.length,
+                                itemBuilder: (context, index) {
+                                  if (riwayat.isEmpty) {
+                                    return SizedBox(
+                                      height: 260,
+                                      child: Column(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        children: [
+                                          Icon(
+                                            Icons.receipt_long_outlined,
+                                            size: AppIconSize.md,
+                                            color: kTextSoft,
+                                          ),
+                                          const SizedBox(height: 10),
+                                          Text(
+                                            'Belum ada transaksi',
+                                            style: TextStyle(
+                                              color: Colors.grey.shade400,
+                                              fontSize: AppTypography.caption,
+                                            ),
+                                          ),
+                                        ],
                                       ),
-                                    ],
-                                  )
-                                : Container(
-                                    decoration: BoxDecoration(
-                                      color: Colors.grey.shade50,
-                                      borderRadius: const BorderRadius.vertical(
-                                          top: Radius.circular(24)),
-                                    ),
-                                    child: ListView.separated(
-                                      controller: scrollController,
-                                      padding: const EdgeInsets.fromLTRB(
-                                          20, 8, 20, 40),
-                                      itemCount: riwayat.length,
-                                      separatorBuilder: (_, __) => Divider(
-                                          height: 1,
-                                          color: Colors.grey.shade200,
-                                          indent: 68),
-                                      itemBuilder: (context, index) =>
-                                          _buildRiwayatTile(riwayat[index]),
-                                    ),
-                                  ),
+                                    );
+                                  }
+                                  return _buildRiwayatTile(riwayat[index]);
+                                },
+                              ),
+                            ),
                           ),
                         ],
                       ),
