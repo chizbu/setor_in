@@ -1,6 +1,8 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../services/api_service.dart';
 import 'activity_screen.dart';
@@ -26,6 +28,8 @@ class DashboardScreen extends StatefulWidget {
 }
 
 class _DashboardScreenState extends State<DashboardScreen> {
+  static const _activityStorageKey = 'setor_in_recent_activities_v1';
+
   int _currentIndex = 0;
   bool _showBalance = true;
   bool _loading = true;
@@ -40,7 +44,62 @@ class _DashboardScreenState extends State<DashboardScreen> {
   @override
   void initState() {
     super.initState();
+    _loadOpenedPages();
     _loadData();
+  }
+
+  Future<void> _loadOpenedPages() async {
+    final userData = UserData();
+    await userData.load();
+    final prefs = await SharedPreferences.getInstance();
+    final key = userData.email.trim().isEmpty
+        ? _activityStorageKey
+        : '$_activityStorageKey:${Uri.encodeComponent(userData.email.trim().toLowerCase())}';
+    final raw = prefs.getString(key);
+    if (!mounted || raw == null) return;
+
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return;
+      final restored = decoded.whereType<Map>().map((item) {
+        final timestamp = DateTime.tryParse(item['when']?.toString() ?? '');
+        if (timestamp == null) return null;
+        final codePoint = item['icon'] is num
+            ? (item['icon'] as num).toInt()
+            : int.tryParse(item['icon']?.toString() ?? '');
+        return ActivityEntry(
+          title: item['title']?.toString() ?? 'Aktivitas',
+          subtitle: item['subtitle']?.toString() ?? '',
+          icon: codePoint == null
+              ? Icons.history_rounded
+              : IconData(codePoint, fontFamily: 'MaterialIcons'),
+          when: timestamp,
+        );
+      }).whereType<ActivityEntry>().take(50).toList();
+      setState(() {
+        _openedPages
+          ..clear()
+          ..addAll(restored);
+      });
+    } catch (_) {
+      // Data aktivitas lama yang rusak tidak boleh menghalangi dashboard.
+    }
+  }
+
+  Future<void> _persistOpenedPages() async {
+    final userData = UserData();
+    await userData.load();
+    final prefs = await SharedPreferences.getInstance();
+    final key = userData.email.trim().isEmpty
+        ? _activityStorageKey
+        : '$_activityStorageKey:${Uri.encodeComponent(userData.email.trim().toLowerCase())}';
+    final payload = _openedPages.take(50).map((entry) => {
+          'title': entry.title,
+          'subtitle': entry.subtitle,
+          'icon': entry.icon.codePoint,
+          'when': entry.when.toIso8601String(),
+        }).toList();
+    await prefs.setString(key, jsonEncode(payload));
   }
 
   Future<void> _loadData() async {
@@ -92,22 +151,27 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   void _recordOpen(String title, String subtitle, IconData icon) {
     setState(() {
+      _openedPages.removeWhere((entry) => entry.title == title);
       _openedPages.insert(0, ActivityEntry(title: title, subtitle: subtitle, icon: icon, when: DateTime.now()));
       if (_openedPages.length > 50) _openedPages.removeLast();
     });
+    _persistOpenedPages();
   }
 
   void _selectTab(int index) {
     const names = ['Membuka Beranda', 'Membuka Keuangan', '', 'Membuka Edukasi', 'Membuka Profil'];
     const details = ['Ringkasan akun nasabah', 'Mengelola saldo dan penarikan', '', 'Membaca edukasi lingkungan', 'Melihat informasi akun'];
     const icons = [Icons.home_outlined, Icons.account_balance_wallet_outlined, Icons.qr_code_2_rounded, Icons.menu_book_outlined, Icons.person_outline_rounded];
-    if (index != 2) _recordOpen(names[index], details[index], icons[index]);
+    final selectedIndex = index == 3 ? 2 : index == 4 ? 3 : index;
+    if (index != 2 && selectedIndex != _currentIndex) {
+      _recordOpen(names[index], details[index], icons[index]);
+    }
     if (index == 2) {
       _recordOpen('Membuka QR nasabah', 'Menampilkan kartu nasabah', Icons.qr_code_2_rounded);
       Navigator.push(context, MaterialPageRoute(builder: (_) => const SetorSampahScreen()));
       return;
     }
-    setState(() => _currentIndex = index == 3 ? 2 : index == 4 ? 3 : index);
+    setState(() => _currentIndex = selectedIndex);
   }
 
   Future<void> _openActivity() async {
