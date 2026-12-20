@@ -36,7 +36,7 @@ class _OtpScreenState extends State<OtpScreen> {
   @override
   void initState() {
     super.initState();
-    if (widget.source == 'register' && widget.initialCooldownSeconds > 0) {
+    if (widget.initialCooldownSeconds > 0) {
       _startCooldown(widget.initialCooldownSeconds);
     }
   }
@@ -76,7 +76,9 @@ class _OtpScreenState extends State<OtpScreen> {
     if (_isResending || _cooldownSeconds > 0) return;
     FocusScope.of(context).unfocus();
     setState(() => _isResending = true);
-    final result = await ApiService().resendOtp(widget.email);
+    final result = widget.source == 'reset_password'
+        ? await ApiService().resendPasswordOtp(widget.email)
+        : await ApiService().resendOtp(widget.email);
     if (!mounted) return;
     setState(() => _isResending = false);
 
@@ -122,7 +124,9 @@ class _OtpScreenState extends State<OtpScreen> {
     }
     FocusScope.of(context).unfocus();
     setState(() => _isLoading = true);
-    final result = await ApiService().verifyOtp(widget.email, otp);
+    final result = widget.source == 'reset_password'
+        ? await ApiService().verifyResetOtp(widget.email, otp)
+        : await ApiService().verifyOtp(widget.email, otp);
     if (!mounted) return;
     setState(() => _isLoading = false);
     if (result['success'] == true) {
@@ -138,12 +142,20 @@ class _OtpScreenState extends State<OtpScreen> {
           (route) => false,
         );
       } else if (widget.source == 'reset_password') {
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => NewPasswordScreen(email: widget.email, otp: otp),
+        final resetToken = result['reset_token']?.toString();
+        if (resetToken == null || resetToken.isEmpty) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('Sesi reset tidak diterima. Silakan minta OTP baru.'),
+            backgroundColor: kDanger,
+          ));
+          return;
+        }
+        Navigator.push(context, MaterialPageRoute(
+          builder: (_) => NewPasswordScreen(
+            email: widget.email,
+            resetToken: resetToken,
           ),
-        );
+        ));
       }
     } else {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -221,13 +233,6 @@ class _OtpScreenState extends State<OtpScreen> {
   }
 
   Widget _buildResendSection() {
-    if (widget.source != 'register') {
-      return const Text(
-        'Belum menerima OTP? Silakan cek folder Spam atau coba beberapa saat lagi.',
-        style: TextStyle(color: kTextSoft, fontSize: 11.2, height: 1.4),
-      );
-    }
-
     return Wrap(
       crossAxisAlignment: WrapCrossAlignment.center,
       spacing: 4,

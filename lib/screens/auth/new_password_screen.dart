@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 
+import '../../services/api_service.dart';
 import 'app_theme.dart';
-import 'ui_components.dart';
+import 'login_screen.dart';
 
 class NewPasswordScreen extends StatefulWidget {
   final String email;
-  final String otp;
-  const NewPasswordScreen({super.key, required this.email, required this.otp});
+  final String resetToken;
+  const NewPasswordScreen({super.key, required this.email, required this.resetToken});
 
   @override
   State<NewPasswordScreen> createState() => _NewPasswordScreenState();
@@ -17,8 +18,9 @@ class _NewPasswordScreenState extends State<NewPasswordScreen> {
   final TextEditingController _confirmController = TextEditingController();
   bool _obscurePassword = true;
   bool _obscureConfirm = true;
+  bool _isLoading = false;
 
-  void _handleSubmit() {
+  Future<void> _handleSubmit() async {
     final password = _passwordController.text.trim();
     final confirm = _confirmController.text.trim();
     if (password.isEmpty || confirm.isEmpty) {
@@ -33,9 +35,32 @@ class _NewPasswordScreenState extends State<NewPasswordScreen> {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Kata sandi belum sama.')));
       return;
     }
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-      content: Text('Fitur reset kata sandi belum tersedia. Kata sandi tidak diubah.'),
-    ));
+    FocusScope.of(context).unfocus();
+    setState(() => _isLoading = true);
+    final result = await ApiService().resetPassword(
+      email: widget.email,
+      resetToken: widget.resetToken,
+      password: password,
+      passwordConfirmation: confirm,
+    );
+    if (!mounted) return;
+    setState(() => _isLoading = false);
+    if (result['success'] == true) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Kata sandi berhasil diubah. Silakan masuk kembali.'),
+        backgroundColor: kPrimary,
+      ));
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(builder: (_) => const LoginScreen()),
+        (route) => false,
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text((result['message'] ?? 'Gagal mengubah kata sandi.').toString()),
+        backgroundColor: Colors.redAccent,
+      ));
+    }
   }
 
   Widget _passwordField({
@@ -94,13 +119,18 @@ class _NewPasswordScreenState extends State<NewPasswordScreen> {
                     const SizedBox(height: 5),
                     const Text('Kata sandi baru minimal 8 karakter.', style: TextStyle(color: kTextSoft, fontSize: 13.8)),
                     const SizedBox(height: 14),
-                    const InlineNotice(message: 'Backend belum menyediakan endpoint reset kata sandi. Kata sandi tidak akan diubah dari layar ini.'),
+                    const Text('OTP sudah terverifikasi. Buat kata sandi baru untuk akunmu.', style: TextStyle(color: kTextSoft, fontSize: 13.8)),
                     const SizedBox(height: 17),
                     _passwordField(label: 'Kata sandi baru', controller: _passwordController, obscure: _obscurePassword, onToggle: () => setState(() => _obscurePassword = !_obscurePassword)),
                     const SizedBox(height: 13),
                     _passwordField(label: 'Konfirmasi kata sandi', controller: _confirmController, obscure: _obscureConfirm, onToggle: () => setState(() => _obscureConfirm = !_obscureConfirm)),
                     const SizedBox(height: 19),
-                    SizedBox(height: 46, child: FilledButton(onPressed: _handleSubmit, child: const Text('Periksa ketersediaan'))),
+                    SizedBox(height: 46, child: FilledButton(
+                      onPressed: _isLoading ? null : _handleSubmit,
+                      child: _isLoading
+                          ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                          : const Text('Simpan kata sandi'),
+                    )),
                   ]),
                 ),
               ),

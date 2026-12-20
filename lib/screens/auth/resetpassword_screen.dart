@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../services/api_service.dart';
 import 'app_theme.dart';
+import 'otp_screen.dart';
 
 class ResetPasswordScreen extends StatefulWidget {
   const ResetPasswordScreen({super.key});
@@ -12,12 +14,29 @@ class ResetPasswordScreen extends StatefulWidget {
 class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
   final TextEditingController _emailController = TextEditingController();
   final _formKey = GlobalKey<FormState>();
+  bool _isLoading = false;
 
-  void _handleNext() {
+  Future<void> _handleNext() async {
     if (!_formKey.currentState!.validate()) return;
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-      content: Text('Fitur reset kata sandi belum tersedia karena backend belum memiliki endpoint OTP reset.'),
-      duration: Duration(seconds: 5),
+    FocusScope.of(context).unfocus();
+    setState(() => _isLoading = true);
+    final result = await ApiService().forgotPassword(_emailController.text);
+    if (!mounted) return;
+    setState(() => _isLoading = false);
+    if (result['success'] == true) {
+      Navigator.push(context, MaterialPageRoute(builder: (_) => OtpScreen(
+        email: _emailController.text.trim().toLowerCase(),
+        source: 'reset_password',
+        initialCooldownSeconds: result['resend_after_seconds'] is int
+            ? result['resend_after_seconds'] as int
+            : 60,
+      )));
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text((result['message'] ?? 'Gagal mengirim OTP.').toString()),
+      backgroundColor: Colors.redAccent,
+      behavior: SnackBarBehavior.floating,
     ));
   }
 
@@ -67,7 +86,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                         child: const Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                           Icon(Icons.info_outline_rounded, color: kWarning, size: 17.7),
                           SizedBox(width: 7),
-                          Expanded(child: Text('Fitur reset kata sandi belum tersedia karena backend belum memiliki endpoint OTP reset. Kata sandi tidak akan diubah dari layar ini.', style: TextStyle(color: kTextSoft, fontSize: 11.2, height: 1.4))),
+                          Expanded(child: Text('Kode OTP akan dikirim ke email akunmu. Kode berlaku selama 5 menit.', style: TextStyle(color: kTextSoft, fontSize: 11.2, height: 1.4))),
                         ]),
                       ),
                       const SizedBox(height: 15),
@@ -84,7 +103,12 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                         },
                       ),
                       const SizedBox(height: 13),
-                      SizedBox(height: 46, child: FilledButton(onPressed: _handleNext, child: const Text('Periksa ketersediaan'))),
+                      SizedBox(height: 46, child: FilledButton(
+                        onPressed: _isLoading ? null : _handleNext,
+                        child: _isLoading
+                            ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                            : const Text('Kirim kode OTP'),
+                      )),
                     ]),
                   ),
                 ),

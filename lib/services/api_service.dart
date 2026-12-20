@@ -66,6 +66,82 @@ class ApiService {
     return <String, dynamic>{};
   }
 
+  Future<Map<String, dynamic>> _postAuth(
+    String endpoint,
+    Map<String, dynamic> body, {
+    Duration timeout = const Duration(seconds: 25),
+  }) async {
+    try {
+      final response = await http
+          .post(
+            Uri.parse('$baseUrl/$endpoint'),
+            headers: {
+              'Content-Type': 'application/json',
+              'Accept': 'application/json',
+            },
+            body: jsonEncode(body),
+          )
+          .timeout(timeout);
+      final data = _decodeJsonObject(response.body);
+      final success = response.statusCode >= 200 &&
+          response.statusCode < 300 &&
+          data['status'] == true;
+      final result = <String, dynamic>{
+        'success': success,
+        'message': data['message']?.toString() ??
+            (success ? 'Permintaan berhasil.' : 'Permintaan tidak dapat diproses.'),
+      };
+      if (data['data'] is Map) {
+        result.addAll(Map<String, dynamic>.from(data['data'] as Map));
+      }
+      if (data['retry_after'] is num) {
+        result['retry_after'] = (data['retry_after'] as num).toInt();
+      }
+      if (data['sisa_percobaan'] is num) {
+        result['sisa_percobaan'] = (data['sisa_percobaan'] as num).toInt();
+      }
+      return result;
+    } catch (e) {
+      return {
+        'success': false,
+        'message': 'Tidak dapat terhubung ke server: $e',
+      };
+    }
+  }
+
+  Future<Map<String, dynamic>> forgotPassword(String email) => _postAuth(
+        'forgot-password',
+        {'email': email.trim().toLowerCase()},
+      );
+
+  Future<Map<String, dynamic>> resendPasswordOtp(String email) => _postAuth(
+        'forgot-password',
+        {'email': email.trim().toLowerCase()},
+      );
+
+  Future<Map<String, dynamic>> verifyResetOtp(String email, String kodeOtp) =>
+      _postAuth(
+        'verify-reset-otp',
+        {'email': email.trim().toLowerCase(), 'kode_otp': kodeOtp.trim()},
+        timeout: const Duration(seconds: 20),
+      );
+
+  Future<Map<String, dynamic>> resetPassword({
+    required String email,
+    required String resetToken,
+    required String password,
+    required String passwordConfirmation,
+  }) =>
+      _postAuth(
+        'reset-password',
+        {
+          'email': email.trim().toLowerCase(),
+          'reset_token': resetToken,
+          'password': password,
+          'password_confirmation': passwordConfirmation,
+        },
+      );
+
   Future<Map<String, dynamic>> register({
     required String nama,
     required String email,
