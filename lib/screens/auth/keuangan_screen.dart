@@ -180,11 +180,53 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
   // ── FIX: pakai UserData singleton, bukan final hardcoded ──
   final UserData _userData = UserData();
   bool _isLoading = true;
+  late final DraggableScrollableController _historySheetController;
+  bool _openingFullHistory = false;
 
   @override
   void initState() {
     super.initState();
+    _historySheetController = DraggableScrollableController();
+    _historySheetController.addListener(_onHistorySheetChanged);
     _loadData();
+  }
+
+  @override
+  void dispose() {
+    _historySheetController.dispose();
+    super.dispose();
+  }
+
+  void _onHistorySheetChanged() {
+    if (!mounted || _openingFullHistory) return;
+    if (_historySheetController.size < 0.96) return;
+
+    _openingFullHistory = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _openFullHistory();
+    });
+  }
+
+  Future<void> _openFullHistory() async {
+    if (!mounted) return;
+
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const RiwayatTransaksiScreen(),
+      ),
+    );
+
+    if (!mounted) return;
+
+    _openingFullHistory = false;
+    if (_historySheetController.isAttached) {
+      await _historySheetController.animateTo(
+        0.38,
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeOut,
+      );
+    }
   }
 
   /// Load Data dari API lalu rebuild UI
@@ -536,6 +578,7 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
 
                 // Sheet riwayat yang bisa ditarik ke atas
                 DraggableScrollableSheet(
+                  controller: _historySheetController,
                   initialChildSize: 0.38,
                   minChildSize: 0.38,
                   maxChildSize: 1.0,
@@ -558,41 +601,42 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
                       child: Column(
                         children: [
                           // Handle + header
-                          GestureDetector(
-                            onTap: () => Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                  builder: (_) =>
-                                      const RiwayatTransaksiScreen()),
-                            ).then((_) => setState(() {})),
-                            child: Column(
-                              children: [
-                                const SizedBox(height: 10),
-                                Container(
-                                  width: 36,
-                                  height: 4,
-                                  decoration: BoxDecoration(
-                                    color: Colors.grey.shade300,
-                                    borderRadius: BorderRadius.circular(2),
-                                  ),
+                          Column(
+                            children: [
+                              const SizedBox(height: 10),
+                              Container(
+                                width: 36,
+                                height: 4,
+                                decoration: BoxDecoration(
+                                  color: Colors.grey.shade300,
+                                  borderRadius: BorderRadius.circular(2),
                                 ),
-                                const SizedBox(height: 14),
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 20),
-                                  child: Row(
-                                    mainAxisAlignment:
-                                        MainAxisAlignment.spaceBetween,
-                                    children: [
-                                      const Text(
-                                        'Riwayat transaksi',
-                                        style: TextStyle(
-                                          fontSize: AppTypography.bodyLarge,
-                                          fontWeight: FontWeight.w700,
-                                          color: kText,
-                                        ),
+                              ),
+                              const SizedBox(height: 14),
+                              Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 20),
+                                child: Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    const Text(
+                                      'Riwayat transaksi',
+                                      style: TextStyle(
+                                        fontSize: AppTypography.bodyLarge,
+                                        fontWeight: FontWeight.w700,
+                                        color: kText,
                                       ),
-                                      Text(
+                                    ),
+                                    TextButton(
+                                      onPressed: _openFullHistory,
+                                      style: TextButton.styleFrom(
+                                        padding: EdgeInsets.zero,
+                                        minimumSize: Size.zero,
+                                        tapTargetSize:
+                                            MaterialTapTargetSize.shrinkWrap,
+                                      ),
+                                      child: Text(
                                         'Lihat semua',
                                         style: TextStyle(
                                           fontSize: AppTypography.caption,
@@ -600,13 +644,13 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
                                           fontWeight: FontWeight.w600,
                                         ),
                                       ),
-                                    ],
-                                  ),
+                                    ),
+                                  ],
                                 ),
-                                const SizedBox(height: 12),
-                                Divider(height: 1, color: Colors.grey.shade100),
-                              ],
-                            ),
+                              ),
+                              const SizedBox(height: 12),
+                              Divider(height: 1, color: Colors.grey.shade100),
+                            ],
                           ),
 
                           // Isi riwayat
@@ -1680,11 +1724,11 @@ class _PinScreenState extends State<PinScreen> {
 
     setState(() => _isLoading = true);
 
-    final res = await ApiService().ajukanPenarikan(
-      jumlahTarik: widget.nominal.toDouble(),
+    final res = await ApiService().topUpEwallet(
       metodeBayar: widget.metode,
-      noRekening: widget.nomorPenerima,
-      pin: _pin,
+      namaPenerima: widget.namaPenerima,
+      nomorPenerima: widget.nomorPenerima,
+      jumlah: widget.nominal,
     );
 
     if (!mounted) return;
@@ -1692,10 +1736,6 @@ class _PinScreenState extends State<PinScreen> {
     setState(() => _isLoading = false);
 
     if (res['success']) {
-      // Catat ke riwayat lokal sementara
-      RiwayatStore.tambahTransfer(
-          widget.metode, widget.namaPenerima, widget.nominal);
-
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(
@@ -2149,9 +2189,6 @@ class _RincianTransaksiScreenState extends State<RincianTransaksiScreen> {
     _maskedName = _maskName(widget.namaPenerima);
 
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      // Catat riwayat
-      RiwayatStore.tambahTransfer(widget.metode, _maskedName, widget.nominal);
-
       // FIX: Kurangi saldo di UserData setelah transfer
       final userData = UserData();
       await userData.load();

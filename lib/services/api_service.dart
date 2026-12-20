@@ -872,6 +872,60 @@ class ApiService {
     }
   }
 
+  ///
+  Future<Map<String, dynamic>> topUpEwallet({
+    required String metodeBayar,
+    required String namaPenerima,
+    required String nomorPenerima,
+    required int jumlah,
+  }) async {
+    try {
+      final token = await getToken();
+
+      if (token == null) {
+        return {
+          'success': false,
+          'message': 'Token tidak tersedia',
+        };
+      }
+
+      final response = await http.post(
+        Uri.parse('$baseUrl/nasabah/saldo/top-up-ewallet'),
+        headers: {
+          'Accept': 'application/json',
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({
+          'metode_bayar': metodeBayar,
+          'nama_penerima': namaPenerima,
+          'nomor_penerima': nomorPenerima,
+          'jumlah': jumlah,
+        }),
+      );
+
+      final data = _decodeJsonObject(response.body);
+
+      if (response.statusCode == 201 && data['status'] == true) {
+        return {
+          'success': true,
+          'message': data['message'] ?? 'Top-up E-wallet berhasil.',
+          'data': data['data'],
+        };
+      }
+
+      return {
+        'success': false,
+        'message': data['message'] ?? 'Top-up E-wallet gagal.',
+      };
+    } catch (e) {
+      return {
+        'success': false,
+        'message': 'Tidak dapat terhubung ke server: $e',
+      };
+    }
+  }
+
   /// POST /api/nasabah/saldo/set-pin — Set atau ubah PIN transaksi
   Future<Map<String, dynamic>> setPin({
     required String pin,
