@@ -23,7 +23,7 @@ class _RiwayatTransaksiScreenState extends State<RiwayatTransaksiScreen> {
 
   Future<void> _fetchAktivitas() async {
     setState(() => _isLoading = true);
-    final res = await ApiService().getAktivitas();
+    final res = await ApiService().getRiwayatTransaksi(limit: 100);
     if (res['success']) {
       setState(() {
         _allAktivitas = res['data'] ?? [];
@@ -62,8 +62,11 @@ class _RiwayatTransaksiScreenState extends State<RiwayatTransaksiScreen> {
 
   bool _isTukarSaldo(dynamic item) {
     final type = _typeOf(item);
-    return type.contains('saldo') || type.contains('tarik') ||
-        type.contains('tukar') || type.contains('withdraw');
+    return type.contains('saldo') ||
+        type.contains('tarik') ||
+        type.contains('penarikan') ||
+        type.contains('tukar') ||
+        type.contains('withdraw');
   }
 
   Color _getStatusColor(String? status) {
@@ -86,8 +89,10 @@ class _RiwayatTransaksiScreenState extends State<RiwayatTransaksiScreen> {
   IconData _getIcon(String type) {
     switch (type) {
       case 'setor':
+      case 'setoran':
         return Icons.recycling_rounded;
       case 'tarik':
+      case 'penarikan':
       case 'tukar_saldo':
         return Icons.account_balance_wallet_outlined;
       default:
@@ -100,6 +105,7 @@ class _RiwayatTransaksiScreenState extends State<RiwayatTransaksiScreen> {
       case 'setor':
         return kPrimary;
       case 'tarik':
+      case 'penarikan':
       case 'tukar_saldo':
         return kInfo;
       default:
@@ -141,12 +147,18 @@ class _RiwayatTransaksiScreenState extends State<RiwayatTransaksiScreen> {
                         fontWeight: FontWeight.w800,
                         color: kText)),
                 const SizedBox(height: 6),
-                Text((item['date'] ?? 'Tanggal belum tersedia').toString(),
-                    style: const TextStyle(color: kTextSoft, fontSize: AppTypography.bodySmall)),
+                Text(
+                    (item['date'] ??
+                            item['created_at'] ??
+                            'Tanggal belum tersedia')
+                        .toString(),
+                    style: const TextStyle(
+                        color: kTextSoft, fontSize: AppTypography.bodySmall)),
                 if (item['bank_name'] != null) ...[
                   const SizedBox(height: 4),
                   Text(item['bank_name'].toString(),
-                      style: const TextStyle(color: kTextSoft, fontSize: AppTypography.bodySmall)),
+                      style: const TextStyle(
+                          color: kTextSoft, fontSize: AppTypography.bodySmall)),
                 ],
                 const SizedBox(height: 14),
                 Container(
@@ -197,7 +209,8 @@ class _RiwayatTransaksiScreenState extends State<RiwayatTransaksiScreen> {
                               Text(
                                   'Berat ${detail['weight'] ?? '—'} kg  •  ${_rupiah(detail['price_per_kg'])}/kg',
                                   style: const TextStyle(
-                                      color: kTextSoft, fontSize: AppTypography.bodySmall)),
+                                      color: kTextSoft,
+                                      fontSize: AppTypography.bodySmall)),
                               const SizedBox(height: 4),
                               Text('Subtotal  ${_rupiah(detail['subtotal'])}',
                                   style: const TextStyle(
@@ -213,7 +226,7 @@ class _RiwayatTransaksiScreenState extends State<RiwayatTransaksiScreen> {
                       const Text('Total setoran',
                           style: TextStyle(
                               fontWeight: FontWeight.w700, color: kText)),
-                      Text(_rupiah(item['total_amount']),
+                      Text(_rupiah(item['amount']),
                           style: const TextStyle(
                               fontWeight: FontWeight.w800, color: kPrimary)),
                     ]),
@@ -236,7 +249,8 @@ class _RiwayatTransaksiScreenState extends State<RiwayatTransaksiScreen> {
         centerTitle: false,
         leading: IconButton(
           onPressed: () => Navigator.pop(context),
-          icon: const Icon(Icons.arrow_back, size: AppIconSize.lg, color: kText),
+          icon:
+              const Icon(Icons.arrow_back, size: AppIconSize.lg, color: kText),
         ),
         title: const Text(
           'Riwayat transaksi',
@@ -275,7 +289,8 @@ class _RiwayatTransaksiScreenState extends State<RiwayatTransaksiScreen> {
       child: ListView.builder(
         scrollDirection: Axis.horizontal,
         itemCount: filters.length,
-        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.sm),
+        padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.lg, vertical: AppSpacing.sm),
         itemBuilder: (context, index) {
           final filter = filters[index];
           final isSelected = _selectedFilter == filter;
@@ -342,7 +357,7 @@ class _RiwayatTransaksiScreenState extends State<RiwayatTransaksiScreen> {
             ),
             const SizedBox(height: 8),
             Text(
-                _selectedFilter == 'Semua'
+              _selectedFilter == 'Semua'
                   ? 'Setoran dan penukaran saldo akan muncul di sini.'
                   : _selectedFilter == 'Setoran'
                       ? 'Setoran akan muncul di sini setelah dicatat petugas.'
@@ -417,7 +432,7 @@ class _RiwayatTransaksiScreenState extends State<RiwayatTransaksiScreen> {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          item['detail'] ?? '',
+                          item['detail'] ?? item['bank_name'] ?? '',
                           style: const TextStyle(
                             fontSize: AppTypography.overline,
                             color: kTextSoft,
@@ -428,7 +443,9 @@ class _RiwayatTransaksiScreenState extends State<RiwayatTransaksiScreen> {
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             Text(
-                              (item['date'] ?? 'Tanggal belum tersedia')
+                              (item['date'] ??
+                                      item['created_at'] ??
+                                      'Tanggal belum tersedia')
                                   .toString(),
                               style: const TextStyle(
                                 fontSize: AppTypography.bodySmall,

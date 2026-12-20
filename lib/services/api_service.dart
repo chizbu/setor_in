@@ -89,7 +89,9 @@ class ApiService {
       final result = <String, dynamic>{
         'success': success,
         'message': data['message']?.toString() ??
-            (success ? 'Permintaan berhasil.' : 'Permintaan tidak dapat diproses.'),
+            (success
+                ? 'Permintaan berhasil.'
+                : 'Permintaan tidak dapat diproses.'),
       };
       if (data['data'] is Map) {
         result.addAll(Map<String, dynamic>.from(data['data'] as Map));
@@ -362,64 +364,71 @@ class ApiService {
     if (rawBalance is! Map) return null;
     final data = Map<String, dynamic>.from(rawBalance);
     final saldo = data['saldo'];
-    final saldoPayload = saldo is Map
-        ? Map<String, dynamic>.from(saldo)
-        : data;
+    final saldoPayload = saldo is Map ? Map<String, dynamic>.from(saldo) : data;
     final scalarSaldo = saldo is num || saldo is String ? saldo : null;
     return saldoPayload['tersedia'] ??
         saldoPayload['saldo_tersedia'] ??
         data['saldo_tersedia'] ??
         data['saldo_rupiah'] ??
         (saldoPayload != data &&
-                (saldoPayload['saldo'] is num || saldoPayload['saldo'] is String)
+                (saldoPayload['saldo'] is num ||
+                    saldoPayload['saldo'] is String)
             ? saldoPayload['saldo']
             : null) ??
         scalarSaldo;
   }
 
-  Future<Map<String, dynamic>> getAktivitas() async {
-    final result = await getRiwayatTransaksi();
-    if (result['success'] != true) return result;
-    final payload = result['data'];
-    final List rows = payload is Map && payload['data'] is List
-        ? payload['data'] as List
-        : (payload is List ? payload : <dynamic>[]);
-    return {
-      'success': true,
-      'data': rows.whereType<Map>().map((row) {
-        final date = row['tgl_setor'] ?? row['created_at'] ?? '';
-        final weight = row['total_berat_kg'] ?? 0;
-        final status = (row['status'] ?? 'selesai').toString();
-        final details =
-            row['detail'] is List ? row['detail'] as List : <dynamic>[];
-        final bank = row['bank_sampah'] is Map
-            ? Map<String, dynamic>.from(row['bank_sampah'] as Map)
-            : <String, dynamic>{};
-        return <String, dynamic>{
-          'type': 'setor',
-          'title': 'Setoran #${row['id'] ?? '-'}',
-          'subtitle': '$weight kg sampah terpilah',
-          'detail': '$status • $date',
-          'status': status,
-          'date': date.toString(),
-          'total_weight': weight,
-          'total_amount': row['total_saldo'] ?? row['total_setoran'],
-          'bank_name': bank['nama_bank'],
-          'details': details.whereType<Map>().map((detail) {
-            final price = detail['harga_sampah'] is Map
-                ? Map<String, dynamic>.from(detail['harga_sampah'] as Map)
-                : <String, dynamic>{};
-            return <String, dynamic>{
-              'material':
-                  (price['jenis_sampah'] ?? 'Jenis tidak tersedia').toString(),
-              'weight': detail['berat_kg'],
-              'price_per_kg': price['harga_per_kg'],
-              'subtotal': detail['subtotal'],
-            };
-          }).toList(),
+  Future<Map<String, dynamic>> getAktivitas({int limit = 20}) async {
+    try {
+      final token = await getToken();
+
+      if (token == null) {
+        return {
+          'success': false,
+          'message': 'Token tidak tersedia',
         };
-      }).toList(),
-    };
+      }
+
+      final safeLimit = limit.clamp(1, 50);
+
+      final response = await http.get(
+        Uri.parse('$baseUrl/nasabah/aktivitas?limit=$safeLimit'),
+        headers: {
+          'Accept': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+      );
+
+      final data = _decodeJsonObject(response.body);
+
+      if (response.statusCode == 200 && data['status'] == true) {
+        final rawData = data['data'];
+
+        final rows = rawData is List
+            ? rawData
+                .whereType<Map>()
+                .map(
+                  (row) => Map<String, dynamic>.from(row),
+                )
+                .toList()
+            : <Map<String, dynamic>>[];
+
+        return {
+          'success': true,
+          'data': rows,
+        };
+      }
+
+      return {
+        'success': false,
+        'message': data['message'] ?? 'Gagal mengambil aktivitas terbaru',
+      };
+    } catch (e) {
+      return {
+        'success': false,
+        'message': 'Tidak dapat terhubung ke server: $e',
+      };
+    }
   }
 
   /// GET /api/nasabah/edukasi — Artikel edukasi dari Admin
@@ -686,33 +695,59 @@ class ApiService {
   }
 
   /// GET /api/nasabah/transaksi — Riwayat transaksi penyetoran
-  Future<Map<String, dynamic>> getRiwayatTransaksi({int page = 1}) async {
+  Future<Map<String, dynamic>> getRiwayatTransaksi({
+    int limit = 50,
+  }) async {
     try {
       final token = await getToken();
+
       if (token == null) {
-        return {'success': false, 'message': 'Token tidak tersedia'};
+        return {
+          'success': false,
+          'message': 'Token tidak tersedia',
+        };
       }
 
+      final safeLimit = limit.clamp(1, 100);
+
       final response = await http.get(
-        Uri.parse('$baseUrl/nasabah/transaksi?page=$page'),
+        Uri.parse(
+          '$baseUrl/nasabah/riwayat-transaksi?limit=$safeLimit',
+        ),
         headers: {
           'Accept': 'application/json',
           'Authorization': 'Bearer $token',
         },
       );
 
-      final data = jsonDecode(response.body);
+      final data = _decodeJsonObject(response.body);
+
       if (response.statusCode == 200 && data['status'] == true) {
-        return {'success': true, 'data': data['data']};
+        final rawData = data['data'];
+
+        final rows = rawData is List
+            ? rawData
+                .whereType<Map>()
+                .map(
+                  (row) => Map<String, dynamic>.from(row),
+                )
+                .toList()
+            : <Map<String, dynamic>>[];
+
+        return {
+          'success': true,
+          'data': rows,
+        };
       }
+
       return {
         'success': false,
-        'message': data['message'] ?? 'Gagal mengambil riwayat transaksi'
+        'message': data['message'] ?? 'Gagal mengambil riwayat transaksi',
       };
     } catch (e) {
       return {
         'success': false,
-        'message': 'Tidak dapat terhubung ke server: $e'
+        'message': 'Tidak dapat terhubung ke server: $e',
       };
     }
   }
@@ -887,13 +922,13 @@ class ApiService {
       if (token == null || token.isEmpty) {
         return {
           'success': false,
-          'message': 'Sesi masuk tidak tersedia. Masuk kembali untuk memakai Asisten.',
+          'message':
+              'Sesi masuk tidak tersedia. Masuk kembali untuk memakai Asisten.',
         };
       }
 
-      final limitedHistory = history.length > 10
-          ? history.sublist(history.length - 10)
-          : history;
+      final limitedHistory =
+          history.length > 10 ? history.sublist(history.length - 10) : history;
       final response = await http
           .post(
             Uri.parse('$baseUrl/v1/chat'),
@@ -910,7 +945,8 @@ class ApiService {
       final data = decoded is Map ? decoded : const <String, dynamic>{};
       if (response.statusCode == 200 && data['status'] == true) {
         final payload = data['data'];
-        final reply = payload is Map ? payload['reply']?.toString().trim() : null;
+        final reply =
+            payload is Map ? payload['reply']?.toString().trim() : null;
         if (reply != null && reply.isNotEmpty) {
           return {'success': true, 'reply': reply};
         }
@@ -928,7 +964,8 @@ class ApiService {
     } catch (_) {
       return {
         'success': false,
-        'message': 'Koneksi ke Asisten terputus. Periksa jaringan lalu coba lagi.',
+        'message':
+            'Koneksi ke Asisten terputus. Periksa jaringan lalu coba lagi.',
       };
     }
   }
