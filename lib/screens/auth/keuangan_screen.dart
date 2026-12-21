@@ -1447,23 +1447,34 @@ class _TransferScreenState extends State<TransferScreen> {
                                                         .bodyLarge)),
                                           ),
                                           const SizedBox(width: 12),
-                                          Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            children: [
-                                              Text(c.displayName,
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  c.displayName,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
                                                   style: const TextStyle(
-                                                      fontWeight:
-                                                          FontWeight.w600,
-                                                      fontSize:
-                                                          AppTypography.body)),
-                                              Text(phone,
+                                                    fontWeight: FontWeight.w600,
+                                                    fontSize: AppTypography.body,
+                                                  ),
+                                                ),
+                                                Text(
+                                                  phone,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
                                                   style: TextStyle(
-                                                      color:
-                                                          Colors.grey.shade500,
-                                                      fontSize: AppTypography
-                                                          .caption)),
-                                            ],
+                                                    color: Colors.grey.shade500,
+                                                    fontSize:
+                                                        AppTypography.caption,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
                                           ),
                                         ],
                                       ),
