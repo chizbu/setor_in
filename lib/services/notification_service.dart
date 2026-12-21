@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 import 'api_service.dart';
@@ -36,7 +37,7 @@ class NotificationService {
   bool _initialized = false;
 
   Future<void> initialize() async {
-    if (_initialized) {
+    if (kIsWeb || _initialized) {
       return;
     }
 
@@ -98,6 +99,10 @@ class NotificationService {
   }
 
   Future<void> syncCurrentToken() async {
+    if (kIsWeb) {
+      return;
+    }
+
     try {
       final token = await _messaging.getToken();
 
@@ -112,6 +117,10 @@ class NotificationService {
   }
 
   Future<void> _sendTokenToServer(String token) async {
+    if (kIsWeb) {
+      return;
+    }
+
     try {
       await ApiService().registerFcmToken(
         token: token,
