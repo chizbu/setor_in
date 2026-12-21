@@ -24,9 +24,14 @@ void main() {
     expect(ApiService.baseUrl, 'https://setorin.my.id/api');
   });
 
-  test('Saldo mapping preserves Rupiah zero and rejects legacy coin fields', () {
+  test('Saldo mapping preserves Rupiah zero and rejects legacy coin fields',
+      () {
     expect(ApiService.extractSaldoTersedia({'saldo': 0}), 0);
-    expect(ApiService.extractSaldoTersedia({'saldo': {'tersedia': 0}}), 0);
+    expect(
+        ApiService.extractSaldoTersedia({
+          'saldo': {'tersedia': 0}
+        }),
+        0);
     expect(ApiService.extractSaldoTersedia({'saldo_rupiah': '1.000'}), '1.000');
     expect(ApiService.extractSaldoTersedia({'jumlah_saldo': 90000}), isNull);
   });
@@ -39,7 +44,8 @@ void main() {
     expect(theme.iconTheme?.size, 24);
   });
 
-  test('UserData persists profile photo bytes and pending-sync state', () async {
+  test('UserData persists profile photo bytes and pending-sync state',
+      () async {
     SharedPreferences.setMockInitialValues({});
     final userData = UserData();
     userData.resetLoadFlag();
@@ -57,7 +63,8 @@ void main() {
     userData.resetLoadFlag();
   });
 
-  testWidgets('First launch shows the illustrated intro before onboarding', (tester) async {
+  testWidgets('First launch shows the illustrated intro before onboarding',
+      (tester) async {
     SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(const MyApp());
     await tester.pump();
@@ -117,7 +124,8 @@ void main() {
     expect(find.text('Rp••••••'), findsOneWidget);
   });
 
-  testWidgets('Tarik saldo shows provider grid and location-only cash discovery',
+  testWidgets(
+      'Tarik saldo shows provider grid and location-only cash discovery',
       (tester) async {
     await tester.pumpWidget(const MaterialApp(home: TarikSaldoScreen()));
     await tester.pumpAndSettle();
@@ -126,20 +134,27 @@ void main() {
     expect(find.text('Rp 0'), findsOneWidget);
     expect(find.text('Belum tersinkron'), findsNothing);
     expect(find.byKey(const ValueKey('payout-provider-BCA')), findsOneWidget);
-    expect(find.byKey(const ValueKey('payout-provider-Mandiri')), findsOneWidget);
+    expect(
+        find.byKey(const ValueKey('payout-provider-Mandiri')), findsOneWidget);
     expect(find.byKey(const ValueKey('payout-provider-DANA')), findsOneWidget);
     expect(find.byKey(const ValueKey('payout-provider-OVO')), findsOneWidget);
     expect(find.byKey(const ValueKey('payout-provider-GoPay')), findsOneWidget);
-    expect(find.byKey(const ValueKey('payout-provider-ShopeePay')), findsOneWidget);
+    expect(find.byKey(const ValueKey('payout-provider-ShopeePay')),
+        findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('withdraw-mode-locations')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('cash-location-Agen tarik tunai')), findsOneWidget);
-    expect(find.byKey(const ValueKey('cash-location-Alfamart')), findsOneWidget);
-    expect(find.byKey(const ValueKey('cash-location-Indomaret')), findsOneWidget);
-    expect(find.byKey(const ValueKey('cash-location-Bank Sampah Rumah Hijau')), findsOneWidget);
+    expect(find.byKey(const ValueKey('cash-location-Agen tarik tunai')),
+        findsOneWidget);
+    expect(
+        find.byKey(const ValueKey('cash-location-Alfamart')), findsOneWidget);
+    expect(
+        find.byKey(const ValueKey('cash-location-Indomaret')), findsOneWidget);
+    expect(find.byKey(const ValueKey('cash-location-Bank Sampah Rumah Hijau')),
+        findsOneWidget);
     expect(find.text('Tinjau detail'), findsNothing);
-    expect(find.textContaining('tidak membuat permintaan tunai'), findsOneWidget);
+    expect(
+        find.textContaining('tidak membuat permintaan tunai'), findsOneWidget);
   });
 
   testWidgets('Dashboard header uses the updated locally saved profile photo',
@@ -149,7 +164,8 @@ void main() {
     final userData = UserData()..resetLoadFlag();
     userData
       ..nama = 'Foto Baru'
-      ..fotoProfil = image.buffer.asUint8List(image.offsetInBytes, image.lengthInBytes)
+      ..fotoProfil =
+          image.buffer.asUint8List(image.offsetInBytes, image.lengthInBytes)
       ..profileNeedsSync = true;
     await userData.simpan();
 
@@ -178,19 +194,71 @@ void main() {
     expect(value.textAlign, TextAlign.left);
   });
 
-  testWidgets('Dashboard Lihat semua opens Aktivitas, not Riwayat Transaksi',
-      (tester) async {
-    SharedPreferences.setMockInitialValues({});
-    await tester.pumpWidget(const MaterialApp(home: DashboardScreen()));
-    await tester.pumpAndSettle();
-    final seeAll = find.text('Lihat semua');
-    await tester.ensureVisible(seeAll);
-    await tester.tap(seeAll);
-    await tester.pumpAndSettle();
-    expect(find.text('Aktivitas'), findsOneWidget);
-    expect(find.text('Riwayat transaksi'), findsNothing);
-    expect(find.text('Membuka Aktivitas'), findsOneWidget);
-  });
+  testWidgets(
+    'Dashboard Lihat semua opens Aktivitas user',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: DashboardScreen(),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      final seeAll = find.text('Lihat semua');
+
+      await tester.ensureVisible(seeAll);
+      await tester.tap(seeAll);
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Aktivitas terakhir'),
+        findsWidgets,
+      );
+
+      expect(
+        find.text('Riwayat transaksi'),
+        findsNothing,
+      );
+
+      expect(
+        find.text('Membuka Aktivitas'),
+        findsNothing,
+      );
+    },
+  );
+
+  testWidgets(
+    'Dashboard Riwayat opens full transaction history',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: DashboardScreen(),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      final historyButton = find.text('Riwayat');
+
+      expect(
+        historyButton,
+        findsOneWidget,
+      );
+
+      await tester.tap(historyButton);
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Riwayat transaksi'),
+        findsOneWidget,
+      );
+    },
+  );
 
   testWidgets('QR card does not generate a code from the account ID',
       (tester) async {
@@ -211,11 +279,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('SetoBot'), findsOneWidget);
     expect(find.textContaining('Jangan kirim email'), findsOneWidget);
-    expect(find.textContaining('Saya bisa membantu tentang pemilahan'), findsOneWidget);
+    expect(find.textContaining('Saya bisa membantu tentang pemilahan'),
+        findsOneWidget);
     expect(find.text('Tulis pertanyaan…'), findsOneWidget);
   });
 
-  testWidgets('OTP screen shows resend cooldown, enables resend button, and supports 6-digit paste',
+  testWidgets(
+      'OTP screen shows resend cooldown, enables resend button, and supports 6-digit paste',
       (tester) async {
     await tester.pumpWidget(const MaterialApp(
       home: OtpScreen(
@@ -231,7 +301,8 @@ void main() {
     // Paste 6 digit ke kotak pertama harus terdistribusi ke 6 kotak
     await tester.enterText(find.byType(TextField).first, '482910');
     await tester.pump();
-    final fields = tester.widgetList<TextField>(find.byType(TextField)).toList();
+    final fields =
+        tester.widgetList<TextField>(find.byType(TextField)).toList();
     expect(fields.map((f) => f.controller?.text).join(), '482910');
 
     // Setelah cooldown selesai, tombol Kirim ulang OTP muncul

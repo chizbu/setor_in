@@ -11,6 +11,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'user_data.dart'; // ← TAMBAHAN: import UserData
 import '../../services/api_service.dart';
+import 'aktivitas_screen.dart';
 import 'buat_pin_screen.dart';
 
 // ══════════════════════════════════════════════════════════════
@@ -56,14 +57,26 @@ class RiwayatStore {
 
   static void tambah(RiwayatTransaksi r) => data.insert(0, r);
 
-  static String _fmt(int n) => n
-      .toString()
-      .replaceAllMapped(RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'), (m) => '${m[1]}.');
+  static String _fmt(int n) => n.toString().replaceAllMapped(
+      RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'), (m) => '${m[1]}.');
 
   static String _nowStr() {
     final now = DateTime.now();
-    const bln = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
-        'Jul', 'Agt', 'Sep', 'Okt', 'Nov', 'Des'];
+    const bln = [
+      '',
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'Mei',
+      'Jun',
+      'Jul',
+      'Agt',
+      'Sep',
+      'Okt',
+      'Nov',
+      'Des'
+    ];
     return '${now.day} ${bln[now.month]} ${now.year}, '
         '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
   }
@@ -72,8 +85,21 @@ class RiwayatStore {
     if (tglStr.isEmpty) return '';
     try {
       final dt = DateTime.parse(tglStr).toLocal();
-      const bln = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
-          'Jul', 'Agt', 'Sep', 'Okt', 'Nov', 'Des'];
+      const bln = [
+        '',
+        'Jan',
+        'Feb',
+        'Mar',
+        'Apr',
+        'Mei',
+        'Jun',
+        'Jul',
+        'Agt',
+        'Sep',
+        'Okt',
+        'Nov',
+        'Des'
+      ];
       return '${dt.day} ${bln[dt.month]} ${dt.year}, '
           '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
     } catch (e) {
@@ -92,8 +118,21 @@ class RiwayatStore {
           hour = int.parse(timeParts[0]);
           minute = int.parse(timeParts[1]);
         }
-        const bln = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
-            'Jul', 'Agt', 'Sep', 'Okt', 'Nov', 'Des'];
+        const bln = [
+          '',
+          'Jan',
+          'Feb',
+          'Mar',
+          'Apr',
+          'Mei',
+          'Jun',
+          'Jul',
+          'Agt',
+          'Sep',
+          'Okt',
+          'Nov',
+          'Des'
+        ];
         return '$day ${bln[month]} $year, '
             '${hour.toString().padLeft(2, '0')}:${minute.toString().padLeft(2, '0')}';
       } catch (_) {
@@ -102,10 +141,13 @@ class RiwayatStore {
     }
   }
 
-  static void tambahTransfer(String metode, String penerima, int nominal, {JenisTransaksi jenis = JenisTransaksi.transfer}) {
+  static void tambahTransfer(String metode, String penerima, int nominal,
+      {JenisTransaksi jenis = JenisTransaksi.transfer}) {
     tambah(RiwayatTransaksi(
       jenis: jenis,
-      judul: jenis == JenisTransaksi.cash ? 'Tarik tunai - $metode' : 'Top-up ke $metode',
+      judul: jenis == JenisTransaksi.cash
+          ? 'Tarik tunai - $metode'
+          : 'Top-up ke $metode',
       subjudul: penerima,
       tanggal: _nowStr(),
       nominal: '-Rp ${_fmt(nominal)}',
@@ -121,7 +163,7 @@ class RiwayatStore {
 
 // ══════════════════════════════════════════════════════════════
 //  KEUANGAN SCREEN
-  // Saldo Proyek 3 hanya berupa saldo rupiah.
+// Saldo Proyek 3 hanya berupa saldo rupiah.
 // ══════════════════════════════════════════════════════════════
 
 class KeuanganScreen extends StatefulWidget {
@@ -138,11 +180,53 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
   // ── FIX: pakai UserData singleton, bukan final hardcoded ──
   final UserData _userData = UserData();
   bool _isLoading = true;
+  late final DraggableScrollableController _historySheetController;
+  bool _openingFullHistory = false;
 
   @override
   void initState() {
     super.initState();
+    _historySheetController = DraggableScrollableController();
+    _historySheetController.addListener(_onHistorySheetChanged);
     _loadData();
+  }
+
+  @override
+  void dispose() {
+    _historySheetController.dispose();
+    super.dispose();
+  }
+
+  void _onHistorySheetChanged() {
+    if (!mounted || _openingFullHistory) return;
+    if (_historySheetController.size < 0.96) return;
+
+    _openingFullHistory = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _openFullHistory();
+    });
+  }
+
+  Future<void> _openFullHistory() async {
+    if (!mounted) return;
+
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const RiwayatTransaksiScreen(),
+      ),
+    );
+
+    if (!mounted) return;
+
+    _openingFullHistory = false;
+    if (_historySheetController.isAttached) {
+      await _historySheetController.animateTo(
+        0.38,
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeOut,
+      );
+    }
   }
 
   /// Load Data dari API lalu rebuild UI
@@ -154,24 +238,29 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
         final data = res['data'];
 
         // Parse jumlah saldo dengan aman
-        dynamic jumlahSaldoRaw = data['saldo'] != null ? data['saldo']['jumlah_saldo'] : 0;
+        dynamic jumlahSaldoRaw =
+            data['saldo'] != null ? data['saldo']['jumlah_saldo'] : 0;
         double saldoParsed = 0;
         if (jumlahSaldoRaw is num) saldoParsed = jumlahSaldoRaw.toDouble();
-        if (jumlahSaldoRaw is String) saldoParsed = double.tryParse(jumlahSaldoRaw) ?? 0;
+        if (jumlahSaldoRaw is String)
+          saldoParsed = double.tryParse(jumlahSaldoRaw) ?? 0;
 
         _userData.saldo = saldoParsed;
 
         // Parse saldo_tertahan dan has_pin
         dynamic tertahanRaw = data['saldo_tertahan'] ?? 0;
-        if (tertahanRaw is num) _userData.saldoTertahan = tertahanRaw.toDouble();
-        if (tertahanRaw is String) _userData.saldoTertahan = double.tryParse(tertahanRaw) ?? 0;
+        if (tertahanRaw is num)
+          _userData.saldoTertahan = tertahanRaw.toDouble();
+        if (tertahanRaw is String)
+          _userData.saldoTertahan = double.tryParse(tertahanRaw) ?? 0;
         _userData.hasPin = data['has_pin'] == true;
 
         await _userData.simpan(); // Sinkronisasi lokal
 
         if (data['riwayat_penarikan'] != null) {
           // Hapus riwayat transfer lokal sebelumnya agar tidak duplikat dengan API
-          RiwayatStore.data.removeWhere((r) => r.jenis == JenisTransaksi.transfer);
+          RiwayatStore.data
+              .removeWhere((r) => r.jenis == JenisTransaksi.transfer);
 
           final listPenarikan = data['riwayat_penarikan'] as List;
           for (var p in listPenarikan) {
@@ -179,10 +268,16 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
             final tgl = RiwayatStore._fmtDate(tglStr);
             final waktu = DateTime.tryParse(tglStr) ?? DateTime.now();
             RiwayatStore.data.add(RiwayatTransaksi(
-              jenis: (p['metode_bayar'] ?? '').toString().toLowerCase().contains('tunai')
+              jenis: (p['metode_bayar'] ?? '')
+                      .toString()
+                      .toLowerCase()
+                      .contains('tunai')
                   ? JenisTransaksi.cash
                   : JenisTransaksi.transfer,
-              judul: (p['metode_bayar'] ?? '').toString().toLowerCase().contains('tunai')
+              judul: (p['metode_bayar'] ?? '')
+                      .toString()
+                      .toLowerCase()
+                      .contains('tunai')
                   ? 'Tarik tunai'
                   : 'Top-up ke ${p['metode_bayar']}',
               subjudul: p['no_rekening'] ?? '-',
@@ -254,7 +349,9 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
                       color: Colors.white70, size: AppIconSize.sm),
                   const SizedBox(width: 6),
                   const Text('Saldomu',
-                      style: TextStyle(color: Colors.white70, fontSize: AppTypography.caption)),
+                      style: TextStyle(
+                          color: Colors.white70,
+                          fontSize: AppTypography.caption)),
                   const SizedBox(width: AppSpacing.sm),
                   GestureDetector(
                     onTap: () => setState(() => _showSaldo = !_showSaldo),
@@ -284,7 +381,8 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
               if (!_isLoading && _userData.saldoTertahan > 0) ...[
                 const SizedBox(height: 10),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                   decoration: BoxDecoration(
                     color: Colors.white.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(8),
@@ -292,11 +390,15 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(Icons.hourglass_top_rounded, color: Colors.amber, size: AppIconSize.sm),
+                      const Icon(Icons.hourglass_top_rounded,
+                          color: Colors.amber, size: AppIconSize.sm),
                       const SizedBox(width: 4),
                       Text(
                         'Saldo diproses: Rp ${_userData.saldoTertahan.toStringAsFixed(0)}',
-                        style: const TextStyle(color: Colors.amber, fontSize: AppTypography.caption, fontWeight: FontWeight.w500),
+                        style: const TextStyle(
+                            color: Colors.amber,
+                            fontSize: AppTypography.caption,
+                            fontWeight: FontWeight.w500),
                       ),
                     ],
                   ),
@@ -317,7 +419,8 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
                 await Navigator.push(
                   context,
                   MaterialPageRoute(
-                    builder: (_) => const MetodePembayaranScreen(isTransfer: false),
+                    builder: (_) =>
+                        const MetodePembayaranScreen(isTransfer: false),
                   ),
                 );
                 await _reloadData();
@@ -329,7 +432,8 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
               onTap: () async {
                 await Navigator.push(
                   context,
-                  MaterialPageRoute(builder: (_) => const CashWithdrawalScreen()),
+                  MaterialPageRoute(
+                      builder: (_) => const CashWithdrawalScreen()),
                 );
                 await _reloadData();
               },
@@ -339,9 +443,12 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
       ],
     );
   }
+
   Widget _buildRiwayatTile(RiwayatTransaksi item) {
     final isCash = item.jenis == JenisTransaksi.cash;
-    final iconData = isCash ? Icons.payments_outlined : Icons.account_balance_wallet_outlined;
+    final iconData = isCash
+        ? Icons.payments_outlined
+        : Icons.account_balance_wallet_outlined;
     final iconColor = isCash ? kWarning : kPrimary;
     final iconBg = isCash ? const Color(0xFFFFF4E5) : kPrimaryLight;
 
@@ -349,7 +456,8 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
       onTap: () => _showDetailTransaksi(context, item),
       borderRadius: BorderRadius.circular(AppRadius.md),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.md),
+        padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.md, vertical: AppSpacing.md),
         child: Row(
           children: [
             Container(
@@ -369,12 +477,14 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
                   Text(
                     item.judul,
                     style: const TextStyle(
-                        fontWeight: FontWeight.w700, fontSize: AppTypography.bodySmall),
+                        fontWeight: FontWeight.w700,
+                        fontSize: AppTypography.bodySmall),
                   ),
                   const SizedBox(height: 2),
                   Text(
                     item.subjudul,
-                    style: TextStyle(color: kTextSoft, fontSize: AppTypography.overline),
+                    style: TextStyle(
+                        color: kTextSoft, fontSize: AppTypography.overline),
                   ),
                 ],
               ),
@@ -406,7 +516,8 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
                   item.tanggal.contains(',')
                       ? item.tanggal.split(',').last.trim()
                       : item.tanggal,
-                  style: TextStyle(fontSize: AppTypography.overline, color: kTextSoft),
+                  style: TextStyle(
+                      fontSize: AppTypography.overline, color: kTextSoft),
                 ),
               ],
             ),
@@ -437,7 +548,10 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
           const SizedBox(height: AppSpacing.sm),
           Text(label,
               textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: AppTypography.overline, fontWeight: FontWeight.w700, color: kText)),
+              style: const TextStyle(
+                  fontSize: AppTypography.overline,
+                  fontWeight: FontWeight.w700,
+                  color: kText)),
         ],
       ),
     );
@@ -452,18 +566,19 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
       appBar: _buildAppBar('Keuangan',
           showBack: true, context: context, onBack: widget.onBack),
       body: _isLoading
-          ? const Center(
-              child: CircularProgressIndicator(color: kPrimary))
+          ? const Center(child: CircularProgressIndicator(color: kPrimary))
           : Stack(
               children: [
                 // Konten atas: kartu saldo + menu
                 SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.sm, AppSpacing.lg, 260),
+                  padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.lg, AppSpacing.sm, AppSpacing.lg, 260),
                   child: _buildTopSection(),
                 ),
 
                 // Sheet riwayat yang bisa ditarik ke atas
                 DraggableScrollableSheet(
+                  controller: _historySheetController,
                   initialChildSize: 0.38,
                   minChildSize: 0.38,
                   maxChildSize: 1.0,
@@ -486,40 +601,42 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
                       child: Column(
                         children: [
                           // Handle + header
-                          GestureDetector(
-                            onTap: () => Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                  builder: (_) => const RiwayatScreen()),
-                            ).then((_) => setState(() {})),
-                            child: Column(
-                              children: [
-                                const SizedBox(height: 10),
-                                Container(
-                                  width: 36,
-                                  height: 4,
-                                  decoration: BoxDecoration(
-                                    color: Colors.grey.shade300,
-                                    borderRadius: BorderRadius.circular(2),
-                                  ),
+                          Column(
+                            children: [
+                              const SizedBox(height: 10),
+                              Container(
+                                width: 36,
+                                height: 4,
+                                decoration: BoxDecoration(
+                                  color: Colors.grey.shade300,
+                                  borderRadius: BorderRadius.circular(2),
                                 ),
-                                const SizedBox(height: 14),
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 20),
-                                  child: Row(
-                                    mainAxisAlignment:
-                                        MainAxisAlignment.spaceBetween,
-                                    children: [
-                                      const Text(
-                                        'Riwayat transaksi',
-                                        style: TextStyle(
-                                          fontSize: AppTypography.bodyLarge,
-                                          fontWeight: FontWeight.w700,
-                                          color: kText,
-                                        ),
+                              ),
+                              const SizedBox(height: 14),
+                              Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 20),
+                                child: Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    const Text(
+                                      'Riwayat transaksi',
+                                      style: TextStyle(
+                                        fontSize: AppTypography.bodyLarge,
+                                        fontWeight: FontWeight.w700,
+                                        color: kText,
                                       ),
-                                      Text(
+                                    ),
+                                    TextButton(
+                                      onPressed: _openFullHistory,
+                                      style: TextButton.styleFrom(
+                                        padding: EdgeInsets.zero,
+                                        minimumSize: Size.zero,
+                                        tapTargetSize:
+                                            MaterialTapTargetSize.shrinkWrap,
+                                      ),
+                                      child: Text(
                                         'Lihat semua',
                                         style: TextStyle(
                                           fontSize: AppTypography.caption,
@@ -527,55 +644,59 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
                                           fontWeight: FontWeight.w600,
                                         ),
                                       ),
-                                    ],
-                                  ),
+                                    ),
+                                  ],
                                 ),
-                                const SizedBox(height: 12),
-                                Divider(
-                                    height: 1, color: Colors.grey.shade100),
-                              ],
-                            ),
+                              ),
+                              const SizedBox(height: 12),
+                              Divider(height: 1, color: Colors.grey.shade100),
+                            ],
                           ),
 
                           // Isi riwayat
                           Expanded(
-                            child: riwayat.isEmpty
-                                ? Column(
-                                    mainAxisAlignment:
-                                        MainAxisAlignment.center,
-                                    children: [
-                                      Icon(Icons.receipt_long_outlined,
-                                          size: AppIconSize.md,
-                                          color: kTextSoft),
-                                      const SizedBox(height: 10),
-                                      Text(
-                                        'Belum ada transaksi',
-                                        style: TextStyle(
-                                            color: Colors.grey.shade400,
-                                            fontSize: AppTypography.caption),
+                            child: Container(
+                              decoration: BoxDecoration(
+                                color: Colors.grey.shade50,
+                                borderRadius: const BorderRadius.vertical(
+                                  top: Radius.circular(24),
+                                ),
+                              ),
+                              child: ListView.builder(
+                                controller: scrollController,
+                                physics: const AlwaysScrollableScrollPhysics(),
+                                padding:
+                                    const EdgeInsets.fromLTRB(20, 8, 20, 40),
+                                itemCount: riwayat.isEmpty ? 1 : riwayat.length,
+                                itemBuilder: (context, index) {
+                                  if (riwayat.isEmpty) {
+                                    return SizedBox(
+                                      height: 260,
+                                      child: Column(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        children: [
+                                          Icon(
+                                            Icons.receipt_long_outlined,
+                                            size: AppIconSize.md,
+                                            color: kTextSoft,
+                                          ),
+                                          const SizedBox(height: 10),
+                                          Text(
+                                            'Belum ada transaksi',
+                                            style: TextStyle(
+                                              color: Colors.grey.shade400,
+                                              fontSize: AppTypography.caption,
+                                            ),
+                                          ),
+                                        ],
                                       ),
-                                    ],
-                                  )
-                                : Container(
-                                    decoration: BoxDecoration(
-                                      color: Colors.grey.shade50,
-                                      borderRadius:
-                                          const BorderRadius.vertical(
-                                              top: Radius.circular(24)),
-                                    ),
-                                    child: ListView.separated(
-                                      controller: scrollController,
-                                      padding: const EdgeInsets.fromLTRB(
-                                          20, 8, 20, 40),
-                                      itemCount: riwayat.length,
-                                      separatorBuilder: (_, __) => Divider(
-                                          height: 1,
-                                          color: Colors.grey.shade200,
-                                          indent: 68),
-                                      itemBuilder: (context, index) =>
-                                          _buildRiwayatTile(riwayat[index]),
-                                    ),
-                                  ),
+                                    );
+                                  }
+                                  return _buildRiwayatTile(riwayat[index]);
+                                },
+                              ),
+                            ),
                           ),
                         ],
                       ),
@@ -628,10 +749,8 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
     _totalKeluar = keluar;
   }
 
-  String _fmt(int n) => n
-      .toString()
-      .replaceAllMapped(
-          RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'), (m) => '${m[1]}.');
+  String _fmt(int n) => n.toString().replaceAllMapped(
+      RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'), (m) => '${m[1]}.');
 
   List<RiwayatTransaksi> get _filtered {
     if (_filterIndex == 1) {
@@ -662,14 +781,15 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
 
     return Scaffold(
       backgroundColor: Colors.white,
-      appBar: _buildAppBar('Riwayat Transaksi',
-          showBack: true, context: context),
+      appBar:
+          _buildAppBar('Riwayat Transaksi', showBack: true, context: context),
       body: Column(
         children: [
           // Summary card
           if (RiwayatStore.data.isNotEmpty)
             Padding(
-              padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.md, AppSpacing.lg, 0),
+              padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.lg, AppSpacing.md, AppSpacing.lg, 0),
               child: Container(
                 decoration: BoxDecoration(
                   color: Colors.grey.shade50,
@@ -680,20 +800,16 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
                     vertical: AppSpacing.md, horizontal: AppSpacing.lg),
                 child: Row(
                   children: [
-                    _summaryCol('Total masuk',
-                        '+Rp ${_fmt(_totalMasuk)}', kPrimary),
+                    _summaryCol(
+                        'Total masuk', '+Rp ${_fmt(_totalMasuk)}', kPrimary),
                     Container(
-                        width: 1,
-                        height: 32,
-                        color: Colors.grey.shade200),
-                    _summaryCol('Total keluar',
-                        '-Rp ${_fmt(_totalKeluar)}', kDanger),
+                        width: 1, height: 32, color: Colors.grey.shade200),
+                    _summaryCol(
+                        'Total keluar', '-Rp ${_fmt(_totalKeluar)}', kDanger),
                     Container(
-                        width: 1,
-                        height: 32,
-                        color: Colors.grey.shade200),
-                    _summaryCol('Transaksi',
-                        '${_filtered.length}x', Colors.black87),
+                        width: 1, height: 32, color: Colors.grey.shade200),
+                    _summaryCol(
+                        'Transaksi', '${_filtered.length}x', Colors.black87),
                   ],
                 ),
               ),
@@ -731,7 +847,8 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
                       Text(
                         'Belum ada transaksi',
                         style: TextStyle(
-                            color: kTextSoft, fontSize: AppTypography.bodySmall),
+                            color: kTextSoft,
+                            fontSize: AppTypography.bodySmall),
                       ),
                     ],
                   )
@@ -745,8 +862,7 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Padding(
-                            padding:
-                                const EdgeInsets.only(top: 16, bottom: 8),
+                            padding: const EdgeInsets.only(top: 16, bottom: 8),
                             child: Text(
                               tgl,
                               style: TextStyle(
@@ -761,8 +877,7 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
                             decoration: BoxDecoration(
                               color: Colors.grey.shade50,
                               borderRadius: BorderRadius.circular(14),
-                              border: Border.all(
-                                  color: Colors.grey.shade200),
+                              border: Border.all(color: Colors.grey.shade200),
                             ),
                             child: Column(
                               children: items.asMap().entries.map((e) {
@@ -804,8 +919,7 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
       },
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 150),
-        padding:
-            const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
         decoration: BoxDecoration(
           color: active ? kPrimary : Colors.transparent,
           borderRadius: BorderRadius.circular(AppRadius.lg),
@@ -830,8 +944,9 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
       child: Column(
         children: [
           Text(label,
-              style:
-                  TextStyle(fontSize: AppTypography.caption, color: Colors.grey.shade500)),
+              style: TextStyle(
+                  fontSize: AppTypography.caption,
+                  color: Colors.grey.shade500)),
           const SizedBox(height: 4),
           Text(value,
               style: TextStyle(
@@ -849,8 +964,7 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
       onTap: () => _showDetailTransaksi(context, item),
       borderRadius: BorderRadius.circular(12),
       child: Padding(
-        padding:
-            const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         child: Row(
           children: [
             Container(
@@ -861,7 +975,9 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Icon(
-                isCash ? Icons.payments_outlined : Icons.account_balance_wallet_outlined,
+                isCash
+                    ? Icons.payments_outlined
+                    : Icons.account_balance_wallet_outlined,
                 color: isCash ? kWarning : kPrimary,
                 size: AppIconSize.sm,
               ),
@@ -873,7 +989,8 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
                 children: [
                   Text(item.judul,
                       style: const TextStyle(
-                          fontWeight: FontWeight.w700, fontSize: AppTypography.bodySmall)),
+                          fontWeight: FontWeight.w700,
+                          fontSize: AppTypography.bodySmall)),
                   const SizedBox(height: 2),
                   Text(item.subjudul,
                       style: TextStyle(
@@ -929,12 +1046,10 @@ class MetodePembayaranScreen extends StatefulWidget {
   const MetodePembayaranScreen({super.key, this.isTransfer = false});
 
   @override
-  State<MetodePembayaranScreen> createState() =>
-      _MetodePembayaranScreenState();
+  State<MetodePembayaranScreen> createState() => _MetodePembayaranScreenState();
 }
 
-class _MetodePembayaranScreenState
-    extends State<MetodePembayaranScreen> {
+class _MetodePembayaranScreenState extends State<MetodePembayaranScreen> {
   String? _selected;
   final List<String> _metode = ['DANA', 'OVO', 'GoPay', 'ShopeePay'];
 
@@ -942,8 +1057,7 @@ class _MetodePembayaranScreenState
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.white,
-      appBar: _buildAppBar('Top-up Ewallet',
-          showBack: true, context: context),
+      appBar: _buildAppBar('Top-up Ewallet', showBack: true, context: context),
       body: Column(
         children: [
           const SizedBox(height: 20),
@@ -964,13 +1078,12 @@ class _MetodePembayaranScreenState
               child: Column(
                 children: _metode.asMap().entries.map((entry) {
                   final index = entry.key;
-                  final name  = entry.value;
+                  final name = entry.value;
                   final isLast = index == _metode.length - 1;
                   return Column(
                     children: [
                       InkWell(
-                        onTap: () =>
-                            setState(() => _selected = name),
+                        onTap: () => setState(() => _selected = name),
                         child: Padding(
                           padding: const EdgeInsets.symmetric(
                               horizontal: 20, vertical: 16),
@@ -1000,7 +1113,8 @@ class _MetodePembayaranScreenState
                                 ),
                                 child: _selected == name
                                     ? const Icon(Icons.check,
-                                        color: Colors.white, size: AppIconSize.sm)
+                                        color: Colors.white,
+                                        size: AppIconSize.sm)
                                     : null,
                               ),
                             ],
@@ -1031,8 +1145,8 @@ class _MetodePembayaranScreenState
                     : () => Navigator.push(
                           context,
                           MaterialPageRoute(
-                              builder: (_) => TransferScreen(
-                                  metode: _selected!)),
+                              builder: (_) =>
+                                  TransferScreen(metode: _selected!)),
                         ),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: kPrimary,
@@ -1068,8 +1182,7 @@ class TransferScreen extends StatefulWidget {
 }
 
 class _TransferScreenState extends State<TransferScreen> {
-  final TextEditingController _searchController =
-      TextEditingController();
+  final TextEditingController _searchController = TextEditingController();
   String _query = '';
   List<Contact> _contacts = [];
   bool _loadingContacts = true;
@@ -1109,8 +1222,7 @@ class _TransferScreenState extends State<TransferScreen> {
     return _contacts.where((c) {
       final nameMatch =
           c.displayName.toLowerCase().contains(_query.toLowerCase());
-      final phoneMatch =
-          c.phones.any((p) => p.number.contains(_query));
+      final phoneMatch = c.phones.any((p) => p.number.contains(_query));
       return nameMatch || phoneMatch;
     }).toList();
   }
@@ -1130,29 +1242,30 @@ class _TransferScreenState extends State<TransferScreen> {
       ),
     );
   }
-Color _avatarBg(String initial) {
-  final list = [
-    Colors.pink.shade100,
-    kPrimaryLight,
-    const Color(0xFFFFF4E5),
-    Colors.purple.shade100,
-    Colors.teal.shade100,
-  ];
 
-  return list[initial.codeUnitAt(0) % list.length];
-}
+  Color _avatarBg(String initial) {
+    final list = [
+      Colors.pink.shade100,
+      kPrimaryLight,
+      const Color(0xFFFFF4E5),
+      Colors.purple.shade100,
+      Colors.teal.shade100,
+    ];
 
-Color _avatarFg(String initial) {
-  final list = [
-    Colors.pink.shade400,
-    kPrimary,
-    kWarning,
-    Colors.purple.shade400,
-    Colors.teal.shade400,
-  ];
+    return list[initial.codeUnitAt(0) % list.length];
+  }
 
-  return list[initial.codeUnitAt(0) % list.length];
-}
+  Color _avatarFg(String initial) {
+    final list = [
+      Colors.pink.shade400,
+      kPrimary,
+      kWarning,
+      Colors.purple.shade400,
+      Colors.teal.shade400,
+    ];
+
+    return list[initial.codeUnitAt(0) % list.length];
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1160,8 +1273,8 @@ Color _avatarFg(String initial) {
         _query.isNotEmpty && RegExp(r'^[0-9+]{6,}$').hasMatch(_query);
     return Scaffold(
       backgroundColor: Colors.white,
-      appBar: _buildAppBar('Ke ${widget.metode}',
-          showBack: true, context: context),
+      appBar:
+          _buildAppBar('Ke ${widget.metode}', showBack: true, context: context),
       body: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 20),
         child: Column(
@@ -1169,8 +1282,7 @@ Color _avatarFg(String initial) {
           children: [
             const SizedBox(height: 12),
             Container(
-              padding: const EdgeInsets.symmetric(
-                  horizontal: 14, vertical: 4),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
               decoration: BoxDecoration(
                   color: Colors.grey.shade200,
                   borderRadius: BorderRadius.circular(30)),
@@ -1210,13 +1322,12 @@ Color _avatarFg(String initial) {
               GestureDetector(
                 onTap: () => _goToNominal('Nomor Manual', _query),
                 child: Container(
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 16, vertical: 12),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                   decoration: BoxDecoration(
                     color: kPrimary.withValues(alpha: 0.08),
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                        color: kPrimary.withValues(alpha: 0.3)),
+                    border: Border.all(color: kPrimary.withValues(alpha: 0.3)),
                   ),
                   child: Row(
                     children: [
@@ -1226,15 +1337,12 @@ Color _avatarFg(String initial) {
                         decoration: BoxDecoration(
                             color: kPrimary.withValues(alpha: 0.2),
                             shape: BoxShape.circle),
-                        child: const Icon(
-                            Icons.send_to_mobile_outlined,
-                            color: kPrimary,
-                            size: AppIconSize.md),
+                        child: const Icon(Icons.send_to_mobile_outlined,
+                            color: kPrimary, size: AppIconSize.md),
                       ),
                       const SizedBox(width: 12),
                       Column(
-                        crossAxisAlignment:
-                            CrossAxisAlignment.start,
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text('Kirim ke nomor ini',
                               style: TextStyle(
@@ -1263,13 +1371,11 @@ Color _avatarFg(String initial) {
             Expanded(
               child: _loadingContacts
                   ? const Center(
-                      child: CircularProgressIndicator(
-                          color: kPrimary))
+                      child: CircularProgressIndicator(color: kPrimary))
                   : _permissionDenied
                       ? Center(
                           child: Column(
-                            mainAxisAlignment:
-                                MainAxisAlignment.center,
+                            mainAxisAlignment: MainAxisAlignment.center,
                             children: [
                               Icon(Icons.contacts_outlined,
                                   size: AppIconSize.md,
@@ -1299,14 +1405,12 @@ Color _avatarFg(String initial) {
                           : Container(
                               decoration: BoxDecoration(
                                 color: Colors.white,
-                                borderRadius:
-                                    BorderRadius.circular(16),
-                                border: Border.all(
-                                    color: Colors.grey.shade200),
+                                borderRadius: BorderRadius.circular(16),
+                                border: Border.all(color: Colors.grey.shade200),
                                 boxShadow: [
                                   BoxShadow(
-                                      color: Colors.black
-                                          .withValues(alpha: 0.04),
+                                      color:
+                                          Colors.black.withValues(alpha: 0.04),
                                       blurRadius: 8,
                                       offset: const Offset(0, 2))
                                 ],
@@ -1322,49 +1426,43 @@ Color _avatarFg(String initial) {
                                   final phone = c.phones.isNotEmpty
                                       ? c.phones.first.number
                                       : '-';
-                                  final initial =
-                                      _getInitial(c.displayName);
+                                  final initial = _getInitial(c.displayName);
                                   return InkWell(
-                                    borderRadius:
-                                        BorderRadius.circular(16),
-                                    onTap: () => _goToNominal(
-                                        c.displayName, phone),
+                                    borderRadius: BorderRadius.circular(16),
+                                    onTap: () =>
+                                        _goToNominal(c.displayName, phone),
                                     child: Padding(
-                                      padding:
-                                          const EdgeInsets.symmetric(
-                                              horizontal: 16,
-                                              vertical: 12),
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 16, vertical: 12),
                                       child: Row(
                                         children: [
                                           CircleAvatar(
                                             radius: 22,
-                                            backgroundColor:
-                                                _avatarBg(initial),
+                                            backgroundColor: _avatarBg(initial),
                                             child: Text(initial,
                                                 style: TextStyle(
-                                                    color: _avatarFg(
-                                                        initial),
-                                                    fontWeight:
-                                                        FontWeight.w700,
-                                                    fontSize: AppTypography.bodyLarge)),
+                                                    color: _avatarFg(initial),
+                                                    fontWeight: FontWeight.w700,
+                                                    fontSize: AppTypography
+                                                        .bodyLarge)),
                                           ),
                                           const SizedBox(width: 12),
                                           Column(
                                             crossAxisAlignment:
-                                                CrossAxisAlignment
-                                                    .start,
+                                                CrossAxisAlignment.start,
                                             children: [
                                               Text(c.displayName,
                                                   style: const TextStyle(
                                                       fontWeight:
-                                                          FontWeight
-                                                              .w600,
-                                                      fontSize: AppTypography.body)),
+                                                          FontWeight.w600,
+                                                      fontSize:
+                                                          AppTypography.body)),
                                               Text(phone,
                                                   style: TextStyle(
-                                                      color: Colors.grey
-                                                          .shade500,
-                                                      fontSize: AppTypography.caption)),
+                                                      color:
+                                                          Colors.grey.shade500,
+                                                      fontSize: AppTypography
+                                                          .caption)),
                                             ],
                                           ),
                                         ],
@@ -1400,12 +1498,10 @@ class NominalTransferScreen extends StatefulWidget {
   });
 
   @override
-  State<NominalTransferScreen> createState() =>
-      _NominalTransferScreenState();
+  State<NominalTransferScreen> createState() => _NominalTransferScreenState();
 }
 
-class _NominalTransferScreenState
-    extends State<NominalTransferScreen> {
+class _NominalTransferScreenState extends State<NominalTransferScreen> {
   final TextEditingController _ctrl = TextEditingController();
   String _nominal = '';
 
@@ -1415,7 +1511,7 @@ class _NominalTransferScreenState
     final parts = name.split(' ');
     if (parts.length >= 2) {
       final first = parts[0];
-      final last  = parts.last;
+      final last = parts.last;
       return '${first.substring(0, min(3, first.length))}***'
           '${last.substring(max(0, last.length - 2))}';
     }
@@ -1423,10 +1519,8 @@ class _NominalTransferScreenState
         '${name.substring(max(3, name.length - 2))}';
   }
 
-  String _fmt(int amount) => amount
-      .toString()
-      .replaceAllMapped(
-          RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'), (m) => '${m[1]}.');
+  String _fmt(int amount) => amount.toString().replaceAllMapped(
+      RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'), (m) => '${m[1]}.');
 
   @override
   Widget build(BuildContext context) {
@@ -1436,8 +1530,8 @@ class _NominalTransferScreenState
 
     return Scaffold(
       backgroundColor: Colors.white,
-      appBar: _buildAppBar('Ke ${widget.metode}',
-          showBack: true, context: context),
+      appBar:
+          _buildAppBar('Ke ${widget.metode}', showBack: true, context: context),
       body: SingleChildScrollView(
         padding: const EdgeInsets.symmetric(horizontal: 20),
         child: Column(
@@ -1513,20 +1607,16 @@ class _NominalTransferScreenState
                 hintText: '0',
                 prefixText: 'Rp  ',
                 prefixStyle: const TextStyle(
-                    fontWeight: FontWeight.w700,
-                    color: Colors.black87),
+                    fontWeight: FontWeight.w700, color: Colors.black87),
                 border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide:
-                        BorderSide(color: Colors.grey.shade300)),
+                    borderSide: BorderSide(color: Colors.grey.shade300)),
                 focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide:
-                        const BorderSide(color: kPrimary, width: 2)),
+                    borderSide: const BorderSide(color: kPrimary, width: 2)),
                 enabledBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide:
-                        BorderSide(color: Colors.grey.shade300)),
+                    borderSide: BorderSide(color: Colors.grey.shade300)),
               ),
             ),
             const SizedBox(height: 16),
@@ -1540,13 +1630,13 @@ class _NominalTransferScreenState
                     setState(() => _nominal = amt.toString());
                   },
                   child: Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 14, vertical: 8),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                     decoration: BoxDecoration(
                       color: kPrimary.withValues(alpha: 0.08),
                       borderRadius: BorderRadius.circular(AppRadius.lg),
-                      border: Border.all(
-                          color: kPrimary.withValues(alpha: 0.3)),
+                      border:
+                          Border.all(color: kPrimary.withValues(alpha: 0.3)),
                     ),
                     child: Text('Rp ${_fmt(amt)}',
                         style: TextStyle(
@@ -1604,7 +1694,7 @@ class PinScreen extends StatefulWidget {
   final String metode;
   final String namaPenerima;
   final String nomorPenerima;
-  final int    nominal;
+  final int nominal;
 
   const PinScreen({
     super.key,
@@ -1641,11 +1731,11 @@ class _PinScreenState extends State<PinScreen> {
 
     setState(() => _isLoading = true);
 
-    final res = await ApiService().ajukanPenarikan(
-      jumlahTarik: widget.nominal.toDouble(),
+    final res = await ApiService().topUpEwallet(
       metodeBayar: widget.metode,
-      noRekening: widget.nomorPenerima,
-      pin: _pin,
+      namaPenerima: widget.namaPenerima,
+      nomorPenerima: widget.nomorPenerima,
+      jumlah: widget.nominal,
     );
 
     if (!mounted) return;
@@ -1653,9 +1743,6 @@ class _PinScreenState extends State<PinScreen> {
     setState(() => _isLoading = false);
 
     if (res['success']) {
-      // Catat ke riwayat lokal sementara
-      RiwayatStore.tambahTransfer(widget.metode, widget.namaPenerima, widget.nominal);
-
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(
@@ -1678,8 +1765,7 @@ class _PinScreenState extends State<PinScreen> {
       content: Text(msg),
       backgroundColor: color,
       behavior: SnackBarBehavior.floating,
-      shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
     ));
   }
 
@@ -1687,8 +1773,7 @@ class _PinScreenState extends State<PinScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.white,
-      appBar:
-          _buildAppBar('Keuangan', showBack: true, context: context),
+      appBar: _buildAppBar('Keuangan', showBack: true, context: context),
       body: Column(
         children: [
           const Spacer(),
@@ -1705,9 +1790,7 @@ class _PinScreenState extends State<PinScreen> {
                 height: 14,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: i < _pin.length
-                      ? kPrimary
-                      : Colors.grey.shade300,
+                  color: i < _pin.length ? kPrimary : Colors.grey.shade300,
                 ),
               );
             }),
@@ -1734,8 +1817,9 @@ class _PinScreenState extends State<PinScreen> {
               width: double.infinity,
               height: 52,
               child: ElevatedButton(
-                onPressed:
-                    (_pin.length == _pinLength && !_isLoading) ? _konfirmasi : null,
+                onPressed: (_pin.length == _pinLength && !_isLoading)
+                    ? _konfirmasi
+                    : null,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: kPrimary,
                   disabledBackgroundColor: Colors.grey.shade300,
@@ -1769,8 +1853,7 @@ class _PinScreenState extends State<PinScreen> {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceEvenly,
       children: keys.map((key) {
-        if (key.isEmpty)
-          return const SizedBox(width: 80, height: 60);
+        if (key.isEmpty) return const SizedBox(width: 80, height: 60);
         return GestureDetector(
           onTap: () => _onKey(key),
           child: Container(
@@ -1804,7 +1887,7 @@ class StrukWidget extends StatelessWidget {
   final String metode;
   final String namaPenerima;
   final String nomorPenerima;
-  final int    nominal;
+  final int nominal;
   final String idTrx;
   final String noTrx;
   final String tanggal;
@@ -1822,11 +1905,8 @@ class StrukWidget extends StatelessWidget {
 
   String _fmt(int amount) =>
       'Rp. ' +
-      amount
-          .toString()
-          .replaceAllMapped(
-              RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
-              (m) => '${m[1]}.');
+      amount.toString().replaceAllMapped(
+          RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'), (m) => '${m[1]}.');
 
   @override
   Widget build(BuildContext context) {
@@ -1838,8 +1918,7 @@ class StrukWidget extends StatelessWidget {
         children: [
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.symmetric(
-                vertical: 28, horizontal: 24),
+            padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 24),
             decoration: const BoxDecoration(color: kPrimaryDark),
             child: Column(
               children: [
@@ -1888,7 +1967,8 @@ class StrukWidget extends StatelessWidget {
                 const SizedBox(height: 4),
                 Text(tanggal,
                     style: const TextStyle(
-                        color: Colors.white54, fontSize: AppTypography.caption)),
+                        color: Colors.white54,
+                        fontSize: AppTypography.caption)),
               ],
             ),
           ),
@@ -1921,8 +2001,7 @@ class StrukWidget extends StatelessWidget {
                       child: Container(
                         height: 1,
                         color: Colors.grey.shade200,
-                        margin:
-                            const EdgeInsets.symmetric(horizontal: 2),
+                        margin: const EdgeInsets.symmetric(horizontal: 2),
                       ),
                     ),
                   ),
@@ -1943,8 +2022,7 @@ class StrukWidget extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: kPrimary.withValues(alpha: 0.06),
                     borderRadius: BorderRadius.circular(12),
-                    border:
-                        Border.all(color: kPrimary.withValues(alpha: 0.2)),
+                    border: Border.all(color: kPrimary.withValues(alpha: 0.2)),
                   ),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -2086,7 +2164,7 @@ class RincianTransaksiScreen extends StatefulWidget {
   final String metode;
   final String namaPenerima;
   final String nomorPenerima;
-  final int    nominal;
+  final int nominal;
 
   const RincianTransaksiScreen({
     super.key,
@@ -2097,14 +2175,11 @@ class RincianTransaksiScreen extends StatefulWidget {
   });
 
   @override
-  State<RincianTransaksiScreen> createState() =>
-      _RincianTransaksiScreenState();
+  State<RincianTransaksiScreen> createState() => _RincianTransaksiScreenState();
 }
 
-class _RincianTransaksiScreenState
-    extends State<RincianTransaksiScreen> {
-  final ScreenshotController _screenshotController =
-      ScreenshotController();
+class _RincianTransaksiScreenState extends State<RincianTransaksiScreen> {
+  final ScreenshotController _screenshotController = ScreenshotController();
   bool _isProcessing = false;
 
   late final String _idTrx;
@@ -2115,16 +2190,12 @@ class _RincianTransaksiScreenState
   @override
   void initState() {
     super.initState();
-    _idTrx       = _generateId();
-    _noTrx       = _generateNoTrx();
-    _tanggal     = _formatTanggal();
-    _maskedName  = _maskName(widget.namaPenerima);
+    _idTrx = _generateId();
+    _noTrx = _generateNoTrx();
+    _tanggal = _formatTanggal();
+    _maskedName = _maskName(widget.namaPenerima);
 
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      // Catat riwayat
-      RiwayatStore.tambahTransfer(
-          widget.metode, _maskedName, widget.nominal);
-
       // FIX: Kurangi saldo di UserData setelah transfer
       final userData = UserData();
       await userData.load();
@@ -2137,11 +2208,8 @@ class _RincianTransaksiScreenState
 
   String _fmt(int amount) =>
       'Rp. ' +
-      amount
-          .toString()
-          .replaceAllMapped(
-              RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
-              (m) => '${m[1]}.');
+      amount.toString().replaceAllMapped(
+          RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'), (m) => '${m[1]}.');
 
   String _maskName(String name) {
     if (name == 'Nomor Manual') return name;
@@ -2149,7 +2217,7 @@ class _RincianTransaksiScreenState
     final parts = name.split(' ');
     if (parts.length >= 2) {
       final first = parts[0];
-      final last  = parts.last;
+      final last = parts.last;
       return '${first.substring(0, min(3, first.length))}***'
           '${last.substring(max(0, last.length - 2))}';
     }
@@ -2167,15 +2235,25 @@ class _RincianTransaksiScreenState
   String _generateNoTrx() {
     const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
     final r = Random();
-    return List.generate(8, (_) => chars[r.nextInt(chars.length)])
-        .join();
+    return List.generate(8, (_) => chars[r.nextInt(chars.length)]).join();
   }
 
   String _formatTanggal() {
     final now = DateTime.now();
     const bln = [
-      '', 'januari', 'februari', 'maret', 'april', 'mei', 'juni',
-      'juli', 'agustus', 'september', 'oktober', 'november', 'desember'
+      '',
+      'januari',
+      'februari',
+      'maret',
+      'april',
+      'mei',
+      'juni',
+      'juli',
+      'agustus',
+      'september',
+      'oktober',
+      'november',
+      'desember'
     ];
     return '${now.day} ${bln[now.month]} ${now.year} - '
         '${now.hour.toString().padLeft(2, '0')}:'
@@ -2239,8 +2317,8 @@ class _RincianTransaksiScreenState
           ]),
           backgroundColor: kPrimary,
           behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12)),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         ));
       }
     } catch (e) {
@@ -2249,8 +2327,8 @@ class _RincianTransaksiScreenState
           content: Text('Gagal mengunduh struk: $e'),
           backgroundColor: kDanger,
           behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12)),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         ));
       }
     } finally {
@@ -2270,7 +2348,8 @@ class _RincianTransaksiScreenState
       await file.writeAsBytes(bytes);
       await Share.shareXFiles(
         [XFile(file.path, mimeType: 'image/png')],
-        text: 'Struk Top-up Ewallet ${widget.metode} — ${_fmt(widget.nominal)}\n'
+        text:
+            'Struk Top-up Ewallet ${widget.metode} — ${_fmt(widget.nominal)}\n'
             'Kepada: $_maskedName\n'
             'No. Transaksi: $_noTrx\n'
             'Tanggal: $_tanggal',
@@ -2282,8 +2361,8 @@ class _RincianTransaksiScreenState
           content: Text('Gagal berbagi struk: $e'),
           backgroundColor: kDanger,
           behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12)),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         ));
       }
     } finally {
@@ -2295,8 +2374,7 @@ class _RincianTransaksiScreenState
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.white,
-      appBar:
-          _buildAppBar('Keuangan', showBack: true, context: context),
+      appBar: _buildAppBar('Keuangan', showBack: true, context: context),
       body: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 20),
         child: Column(
@@ -2327,10 +2405,8 @@ class _RincianTransaksiScreenState
                           color: kPrimary.withValues(alpha: 0.12),
                           borderRadius: BorderRadius.circular(16),
                         ),
-                        child: const Icon(
-                            Icons.compare_arrows_rounded,
-                            color: kPrimary,
-                            size: AppIconSize.md),
+                        child: const Icon(Icons.compare_arrows_rounded,
+                            color: kPrimary, size: AppIconSize.md),
                       ),
                       const SizedBox(height: AppSpacing.md),
                       Text(_fmt(widget.nominal),
@@ -2365,8 +2441,7 @@ class _RincianTransaksiScreenState
                             width: 22,
                             height: 22,
                             decoration: const BoxDecoration(
-                                color: kPrimary,
-                                shape: BoxShape.circle),
+                                color: kPrimary, shape: BoxShape.circle),
                             child: const Icon(Icons.check,
                                 color: Colors.white, size: AppIconSize.sm),
                           ),
@@ -2415,10 +2490,9 @@ class _RincianTransaksiScreenState
               width: double.infinity,
               height: 52,
               child: ElevatedButton.icon(
-                onPressed: () => Navigator.popUntil(
-                    context, (route) => route.isFirst),
-                icon: const Icon(Icons.home_rounded,
-                    color: Colors.white),
+                onPressed: () =>
+                    Navigator.popUntil(context, (route) => route.isFirst),
+                icon: const Icon(Icons.home_rounded, color: Colors.white),
                 label: const Text('Kembali ke Dashboard',
                     style: TextStyle(
                         color: Colors.white,
@@ -2447,13 +2521,11 @@ class _RincianTransaksiScreenState
             style: TextStyle(
                 fontSize: AppTypography.bodySmall,
                 color: Colors.grey.shade600,
-                fontWeight:
-                    bold ? FontWeight.w700 : FontWeight.w400)),
+                fontWeight: bold ? FontWeight.w700 : FontWeight.w400)),
         Text(value,
             style: TextStyle(
                 fontSize: AppTypography.bodySmall,
-                fontWeight:
-                    bold ? FontWeight.w800 : FontWeight.w500,
+                fontWeight: bold ? FontWeight.w800 : FontWeight.w500,
                 color: Colors.black87)),
       ],
     );
@@ -2526,7 +2598,8 @@ PreferredSizeWidget _buildAppBar(
                 Navigator.popUntil(context, (route) => route.isFirst);
               }
             },
-            icon: const Icon(Icons.arrow_back, size: AppIconSize.lg, color: kText),
+            icon: const Icon(Icons.arrow_back,
+                size: AppIconSize.lg, color: kText),
           )
         : null,
     title: Text(
@@ -2590,7 +2663,9 @@ void _showDetailTransaksi(BuildContext context, RiwayatTransaksi item) {
                     borderRadius: BorderRadius.circular(16),
                   ),
                   child: Icon(
-                    isCash ? Icons.payments_outlined : Icons.account_balance_wallet_outlined,
+                    isCash
+                        ? Icons.payments_outlined
+                        : Icons.account_balance_wallet_outlined,
                     color: isCash ? kWarning : kPrimaryDark,
                     size: AppIconSize.sm,
                   ),
@@ -2606,7 +2681,7 @@ void _showDetailTransaksi(BuildContext context, RiwayatTransaksi item) {
                           fontSize: AppTypography.bodySmall,
                           fontWeight: FontWeight.w700,
                           color: kText,
-                                        ),
+                        ),
                       ),
                       const SizedBox(height: 4),
                       Text(
@@ -2614,7 +2689,7 @@ void _showDetailTransaksi(BuildContext context, RiwayatTransaksi item) {
                         style: const TextStyle(
                           fontSize: AppTypography.caption,
                           color: kTextSoft,
-                                        ),
+                        ),
                       ),
                     ],
                   ),
@@ -2627,52 +2702,61 @@ void _showDetailTransaksi(BuildContext context, RiwayatTransaksi item) {
             const SizedBox(height: 16),
 
             // Detail List
-            _buildDetailRow('Status', Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: BoxDecoration(
-                color: statusColor.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(30),
-              ),
-              child: Text(
-                item.status.toUpperCase(),
-                style: TextStyle(
-                  color: statusColor,
-                  fontWeight: FontWeight.w700,
-                  fontSize: AppTypography.caption,
-                          letterSpacing: 0.5,
-                ),
-              ),
-            )),
+            _buildDetailRow(
+                'Status',
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: statusColor.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(30),
+                  ),
+                  child: Text(
+                    item.status.toUpperCase(),
+                    style: TextStyle(
+                      color: statusColor,
+                      fontWeight: FontWeight.w700,
+                      fontSize: AppTypography.caption,
+                      letterSpacing: 0.5,
+                    ),
+                  ),
+                )),
 
             if (item.id != null) ...[
               const SizedBox(height: 16),
-              _buildDetailRow('ID Transaksi', Text(
-                '#${item.id}',
-                style: const TextStyle(
-                  fontWeight: FontWeight.w600,
-                  color: kText,
-                        ),
-              )),
+              _buildDetailRow(
+                  'ID Transaksi',
+                  Text(
+                    '#${item.id}',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w600,
+                      color: kText,
+                    ),
+                  )),
             ],
 
             const SizedBox(height: 16),
-            _buildDetailRow('Tanggal', Text(
-              item.tanggal,
-              style: const TextStyle(
-                fontWeight: FontWeight.w600,
-                color: kText,
-                    ),
-            )),
+            _buildDetailRow(
+                'Tanggal',
+                Text(
+                  item.tanggal,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    color: kText,
+                  ),
+                )),
 
             if (item.metodeBayar != null) ...[
               const SizedBox(height: 16),
-              _buildDetailRow('Metode', Text(
-                item.metodeBayar!,
-                style: const TextStyle(
-                  fontWeight: FontWeight.w600,
-                  color: kText,
-                        ),
-              )),
+              _buildDetailRow(
+                  'Metode',
+                  Text(
+                    item.metodeBayar!,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w600,
+                      color: kText,
+                    ),
+                  )),
             ],
 
             if (item.noRekening != null) ...[
@@ -2684,7 +2768,7 @@ void _showDetailTransaksi(BuildContext context, RiwayatTransaksi item) {
                   style: const TextStyle(
                     fontWeight: FontWeight.w600,
                     color: kText,
-                            ),
+                  ),
                 ),
               ),
             ],
@@ -2694,14 +2778,16 @@ void _showDetailTransaksi(BuildContext context, RiwayatTransaksi item) {
             const SizedBox(height: 16),
 
             // Nominal
-            _buildDetailRow('Nominal', Text(
-              item.nominal,
-              style: TextStyle(
-                fontSize: AppTypography.subtitle,
-                fontWeight: FontWeight.w800,
-                color: item.isPlus ? kPrimary : kDanger,
-                    ),
-            )),
+            _buildDetailRow(
+                'Nominal',
+                Text(
+                  item.nominal,
+                  style: TextStyle(
+                    fontSize: AppTypography.subtitle,
+                    fontWeight: FontWeight.w800,
+                    color: item.isPlus ? kPrimary : kDanger,
+                  ),
+                )),
 
             const SizedBox(height: 30),
 
@@ -2842,18 +2928,29 @@ class _CashWithdrawalScreenState extends State<CashWithdrawalScreen> {
                       color: kPrimaryLight,
                       borderRadius: BorderRadius.circular(16),
                     ),
-                    child: const Icon(Icons.eco_rounded, color: kPrimaryDark, size: AppIconSize.md),
+                    child: const Icon(Icons.eco_rounded,
+                        color: kPrimaryDark, size: AppIconSize.md),
                   ),
                   const SizedBox(width: 12),
                   const Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('admin', style: TextStyle(color: kTextSoft, fontSize: AppTypography.overline)),
+                        Text('admin',
+                            style: TextStyle(
+                                color: kTextSoft,
+                                fontSize: AppTypography.overline)),
                         SizedBox(height: 2),
-                        Text('Rumah Hijau', style: TextStyle(color: kText, fontSize: AppTypography.bodySmall, fontWeight: FontWeight.w800)),
+                        Text('Rumah Hijau',
+                            style: TextStyle(
+                                color: kText,
+                                fontSize: AppTypography.bodySmall,
+                                fontWeight: FontWeight.w800)),
                         SizedBox(height: 3),
-                        Text('Penarikan uang tunai di lokasi mitra', style: TextStyle(color: kTextSoft, fontSize: AppTypography.overline)),
+                        Text('Penarikan uang tunai di lokasi mitra',
+                            style: TextStyle(
+                                color: kTextSoft,
+                                fontSize: AppTypography.overline)),
                       ],
                     ),
                   ),
@@ -2861,7 +2958,11 @@ class _CashWithdrawalScreenState extends State<CashWithdrawalScreen> {
               ),
             ),
             const SizedBox(height: 24),
-            const Text('Nominal tarik tunai', style: TextStyle(color: kText, fontSize: AppTypography.bodySmall, fontWeight: FontWeight.w700)),
+            const Text('Nominal tarik tunai',
+                style: TextStyle(
+                    color: kText,
+                    fontSize: AppTypography.bodySmall,
+                    fontWeight: FontWeight.w700)),
             const SizedBox(height: 8),
             TextField(
               controller: _controller,
@@ -2872,10 +2973,13 @@ class _CashWithdrawalScreenState extends State<CashWithdrawalScreen> {
               decoration: InputDecoration(
                 hintText: '0',
                 prefixText: 'Rp  ',
-                prefixStyle: const TextStyle(color: kText, fontWeight: FontWeight.w700),
+                prefixStyle:
+                    const TextStyle(color: kText, fontWeight: FontWeight.w700),
                 helperText: 'Minimal penarikan Rp10.000',
-                helperStyle: const TextStyle(color: kTextSoft, fontSize: AppTypography.caption),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                helperStyle: const TextStyle(
+                    color: kTextSoft, fontSize: AppTypography.caption),
+                border:
+                    OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
                   borderSide: const BorderSide(color: kPrimary, width: 2),
@@ -2897,7 +3001,9 @@ class _CashWithdrawalScreenState extends State<CashWithdrawalScreen> {
               }).toList(),
             ),
             const SizedBox(height: 24),
-            Text('Saldo tersedia: Rp ${_money(_balance)}', style: const TextStyle(color: kTextSoft, fontSize: AppTypography.caption)),
+            Text('Saldo tersedia: Rp ${_money(_balance)}',
+                style: const TextStyle(
+                    color: kTextSoft, fontSize: AppTypography.caption)),
             const SizedBox(height: 28),
             SizedBox(
               width: double.infinity,
@@ -2906,9 +3012,11 @@ class _CashWithdrawalScreenState extends State<CashWithdrawalScreen> {
                 onPressed: _continue,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: kPrimary,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30)),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(30)),
                 ),
-                child: const Text('Lanjutkan', style: TextStyle(fontWeight: FontWeight.w700)),
+                child: const Text('Lanjutkan',
+                    style: TextStyle(fontWeight: FontWeight.w700)),
               ),
             ),
           ],
@@ -2921,7 +3029,8 @@ class _CashWithdrawalScreenState extends State<CashWithdrawalScreen> {
 class CashReviewScreen extends StatelessWidget {
   final int amount;
   final String phone;
-  const CashReviewScreen({super.key, required this.amount, required this.phone});
+  const CashReviewScreen(
+      {super.key, required this.amount, required this.phone});
 
   String _money(num value) => value.round().toString().replaceAllMapped(
         RegExp(r'\B(?=(\d{3})+(?!\d))'),
@@ -2939,18 +3048,29 @@ class CashReviewScreen extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('Periksa rincian nominal dan biaya transaksi', style: TextStyle(color: kText, fontSize: AppTypography.subtitle, fontWeight: FontWeight.w800)),
+            const Text('Periksa rincian nominal dan biaya transaksi',
+                style: TextStyle(
+                    color: kText,
+                    fontSize: AppTypography.subtitle,
+                    fontWeight: FontWeight.w800)),
             const SizedBox(height: 8),
-            const Text('Pastikan nominal dan nomor ponsel sudah benar sebelum konfirmasi.', style: TextStyle(color: kTextSoft, fontSize: AppTypography.caption)),
+            const Text(
+                'Pastikan nominal dan nomor ponsel sudah benar sebelum konfirmasi.',
+                style: TextStyle(
+                    color: kTextSoft, fontSize: AppTypography.caption)),
             const SizedBox(height: 22),
             Container(
               padding: const EdgeInsets.all(18),
-              decoration: BoxDecoration(color: kSurface, borderRadius: BorderRadius.circular(16), border: Border.all(color: kBorder)),
+              decoration: BoxDecoration(
+                  color: kSurface,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: kBorder)),
               child: Column(
                 children: [
                   _row('Tujuan', 'Rumah Hijau'),
                   _row('Nominal tarik tunai', 'Rp ${_money(amount)}'),
-                  _row('Biaya transaksi', fee == 0 ? 'Gratis' : 'Rp ${_money(fee)}'),
+                  _row('Biaya transaksi',
+                      fee == 0 ? 'Gratis' : 'Rp ${_money(fee)}'),
                   const Divider(height: 26),
                   _row('Total', 'Rp ${_money(amount + fee)}', strong: true),
                   _row('Nomor ponsel terdaftar', phone),
@@ -2964,10 +3084,16 @@ class CashReviewScreen extends StatelessWidget {
               child: ElevatedButton(
                 onPressed: () => Navigator.push(
                   context,
-                  MaterialPageRoute(builder: (_) => CashPinScreen(amount: amount, phone: phone)),
+                  MaterialPageRoute(
+                      builder: (_) =>
+                          CashPinScreen(amount: amount, phone: phone)),
                 ),
-                style: ElevatedButton.styleFrom(backgroundColor: kPrimary, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30))),
-                child: const Text('Konfirmasi', style: TextStyle(fontWeight: FontWeight.w700)),
+                style: ElevatedButton.styleFrom(
+                    backgroundColor: kPrimary,
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(30))),
+                child: const Text('Konfirmasi',
+                    style: TextStyle(fontWeight: FontWeight.w700)),
               ),
             ),
           ],
@@ -2980,8 +3106,18 @@ class CashReviewScreen extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 7),
         child: Row(
           children: [
-            Expanded(child: Text(label, style: const TextStyle(color: kTextSoft, fontSize: AppTypography.caption))),
-            Flexible(child: Text(value, textAlign: TextAlign.right, style: TextStyle(color: kText, fontSize: strong ? 16 : 12, fontWeight: strong ? FontWeight.w800 : FontWeight.w600))),
+            Expanded(
+                child: Text(label,
+                    style: const TextStyle(
+                        color: kTextSoft, fontSize: AppTypography.caption))),
+            Flexible(
+                child: Text(value,
+                    textAlign: TextAlign.right,
+                    style: TextStyle(
+                        color: kText,
+                        fontSize: strong ? 16 : 12,
+                        fontWeight:
+                            strong ? FontWeight.w800 : FontWeight.w600))),
           ],
         ),
       );
@@ -3003,7 +3139,8 @@ class _CashPinScreenState extends State<CashPinScreen> {
 
   void _key(String value) {
     if (value == 'DEL') {
-      if (_pin.isNotEmpty) setState(() => _pin = _pin.substring(0, _pin.length - 1));
+      if (_pin.isNotEmpty)
+        setState(() => _pin = _pin.substring(0, _pin.length - 1));
     } else if (_pin.length < _length) {
       setState(() => _pin += value);
     }
@@ -3021,14 +3158,21 @@ class _CashPinScreenState extends State<CashPinScreen> {
     if (!mounted) return;
     setState(() => _loading = false);
     if (result['success'] == true) {
-      final token = (DateTime.now().millisecondsSinceEpoch % 1000000).toString().padLeft(6, '0');
-      RiwayatStore.tambahTransfer('Rumah Hijau', widget.phone, widget.amount, jenis: JenisTransaksi.cash);
+      final token = (DateTime.now().millisecondsSinceEpoch % 1000000)
+          .toString()
+          .padLeft(6, '0');
+      RiwayatStore.tambahTransfer('Rumah Hijau', widget.phone, widget.amount,
+          jenis: JenisTransaksi.cash);
       Navigator.pushReplacement(
         context,
-        MaterialPageRoute(builder: (_) => CashTokenScreen(token: token, phone: widget.phone, amount: widget.amount)),
+        MaterialPageRoute(
+            builder: (_) => CashTokenScreen(
+                token: token, phone: widget.phone, amount: widget.amount)),
       );
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(result['message'] ?? 'Penarikan gagal'), behavior: SnackBarBehavior.floating));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(result['message'] ?? 'Penarikan gagal'),
+          behavior: SnackBarBehavior.floating));
       setState(() => _pin = '');
     }
   }
@@ -3041,9 +3185,23 @@ class _CashPinScreenState extends State<CashPinScreen> {
       body: Column(
         children: [
           const Spacer(),
-          const Text('Masukkan PIN yang telah dibuat', style: TextStyle(color: kText, fontSize: AppTypography.body, fontWeight: FontWeight.w700)),
+          const Text('Masukkan PIN yang telah dibuat',
+              style: TextStyle(
+                  color: kText,
+                  fontSize: AppTypography.body,
+                  fontWeight: FontWeight.w700)),
           const SizedBox(height: 24),
-          Row(mainAxisAlignment: MainAxisAlignment.center, children: List.generate(_length, (i) => Container(margin: const EdgeInsets.symmetric(horizontal: 8), width: 14, height: 14, decoration: BoxDecoration(shape: BoxShape.circle, color: i < _pin.length ? kPrimary : kBorder)))),
+          Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: List.generate(
+                  _length,
+                  (i) => Container(
+                      margin: const EdgeInsets.symmetric(horizontal: 8),
+                      width: 14,
+                      height: 14,
+                      decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: i < _pin.length ? kPrimary : kBorder)))),
           const SizedBox(height: 30),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 40),
@@ -3067,8 +3225,16 @@ class _CashPinScreenState extends State<CashPinScreen> {
               height: 52,
               child: ElevatedButton(
                 onPressed: _pin.length == _length && !_loading ? _submit : null,
-                style: ElevatedButton.styleFrom(backgroundColor: kPrimary, disabledBackgroundColor: kBorder, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30))),
-                child: _loading ? const CircularProgressIndicator(color: Colors.white, strokeWidth: 2) : const Text('Konfirmasi', style: TextStyle(fontWeight: FontWeight.w700)),
+                style: ElevatedButton.styleFrom(
+                    backgroundColor: kPrimary,
+                    disabledBackgroundColor: kBorder,
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(30))),
+                child: _loading
+                    ? const CircularProgressIndicator(
+                        color: Colors.white, strokeWidth: 2)
+                    : const Text('Konfirmasi',
+                        style: TextStyle(fontWeight: FontWeight.w700)),
               ),
             ),
           ),
@@ -3086,8 +3252,16 @@ class _CashPinScreenState extends State<CashPinScreen> {
             child: Container(
               width: 80,
               height: 60,
-              decoration: BoxDecoration(color: Colors.grey.shade100, borderRadius: BorderRadius.circular(12)),
-              child: Center(child: value == 'DEL' ? const Icon(Icons.backspace_outlined) : Text(value, style: const TextStyle(fontSize: AppTypography.title, fontWeight: FontWeight.w500))),
+              decoration: BoxDecoration(
+                  color: Colors.grey.shade100,
+                  borderRadius: BorderRadius.circular(12)),
+              child: Center(
+                  child: value == 'DEL'
+                      ? const Icon(Icons.backspace_outlined)
+                      : Text(value,
+                          style: const TextStyle(
+                              fontSize: AppTypography.title,
+                              fontWeight: FontWeight.w500))),
             ),
           );
         }).toList(),
@@ -3098,15 +3272,23 @@ class CashTokenScreen extends StatelessWidget {
   final String token;
   final String phone;
   final int amount;
-  const CashTokenScreen({super.key, required this.token, required this.phone, required this.amount});
+  const CashTokenScreen(
+      {super.key,
+      required this.token,
+      required this.phone,
+      required this.amount});
 
-  String _money(num value) => value.round().toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => '.');
+  String _money(num value) => value
+      .round()
+      .toString()
+      .replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => '.');
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: kBg,
-      appBar: _buildAppBar('Kode tarik tunai', showBack: false, context: context),
+      appBar:
+          _buildAppBar('Kode tarik tunai', showBack: false, context: context),
       body: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
         child: Column(
@@ -3114,16 +3296,30 @@ class CashTokenScreen extends StatelessWidget {
             Container(
               width: double.infinity,
               padding: const EdgeInsets.fromLTRB(20, 24, 20, 22),
-              decoration: BoxDecoration(color: kPrimaryDark, borderRadius: BorderRadius.circular(22)),
+              decoration: BoxDecoration(
+                  color: kPrimaryDark, borderRadius: BorderRadius.circular(22)),
               child: Column(
                 children: [
-                  const Icon(Icons.verified_outlined, color: Colors.white, size: AppIconSize.lg),
+                  const Icon(Icons.verified_outlined,
+                      color: Colors.white, size: AppIconSize.lg),
                   const SizedBox(height: 10),
-                  const Text('Kode tarik tunai', style: TextStyle(color: Colors.white70, fontSize: AppTypography.bodySmall)),
+                  const Text('Kode tarik tunai',
+                      style: TextStyle(
+                          color: Colors.white70,
+                          fontSize: AppTypography.bodySmall)),
                   const SizedBox(height: 8),
-                  SelectableText(token, style: const TextStyle(color: Colors.white, fontSize: AppTypography.display, fontWeight: FontWeight.w900, letterSpacing: 8)),
+                  SelectableText(token,
+                      style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: AppTypography.display,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 8)),
                   const SizedBox(height: 10),
-                  const Text('Berlaku selama 60 menit', style: TextStyle(color: Color(0xFFDDE5C9), fontSize: AppTypography.caption, fontWeight: FontWeight.w700)),
+                  const Text('Berlaku selama 60 menit',
+                      style: TextStyle(
+                          color: Color(0xFFDDE5C9),
+                          fontSize: AppTypography.caption,
+                          fontWeight: FontWeight.w700)),
                 ],
               ),
             ),
@@ -3131,17 +3327,33 @@ class CashTokenScreen extends StatelessWidget {
             Container(
               width: double.infinity,
               padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), border: Border.all(color: kBorder)),
+              decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: kBorder)),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Sampaikan kepada admin Rumah Hijau', style: TextStyle(color: kText, fontSize: AppTypography.body, fontWeight: FontWeight.w800)),
+                  const Text('Sampaikan kepada admin Rumah Hijau',
+                      style: TextStyle(
+                          color: kText,
+                          fontSize: AppTypography.body,
+                          fontWeight: FontWeight.w800)),
                   const SizedBox(height: 10),
-                  Text('Nomor ponsel terdaftar: $phone', style: const TextStyle(color: kText, fontSize: AppTypography.bodySmall)),
+                  Text('Nomor ponsel terdaftar: $phone',
+                      style: const TextStyle(
+                          color: kText, fontSize: AppTypography.bodySmall)),
                   const SizedBox(height: 4),
-                  Text('Nominal: Rp ${_money(amount)}', style: const TextStyle(color: kTextSoft, fontSize: AppTypography.caption)),
+                  Text('Nominal: Rp ${_money(amount)}',
+                      style: const TextStyle(
+                          color: kTextSoft, fontSize: AppTypography.caption)),
                   const SizedBox(height: 12),
-                  const Text('Tunjukkan atau bacakan nomor ponsel dan kode ini kepada admin. Admin akan memproses transaksi dan menyerahkan uang tunai fisik.', style: TextStyle(color: kTextSoft, fontSize: AppTypography.caption, height: 1.4)),
+                  const Text(
+                      'Tunjukkan atau bacakan nomor ponsel dan kode ini kepada admin. Admin akan memproses transaksi dan menyerahkan uang tunai fisik.',
+                      style: TextStyle(
+                          color: kTextSoft,
+                          fontSize: AppTypography.caption,
+                          height: 1.4)),
                 ],
               ),
             ),
@@ -3150,9 +3362,14 @@ class CashTokenScreen extends StatelessWidget {
               width: double.infinity,
               height: 50,
               child: ElevatedButton(
-                onPressed: () => Navigator.popUntil(context, (route) => route.isFirst),
-                style: ElevatedButton.styleFrom(backgroundColor: kPrimary, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30))),
-                child: const Text('Selesai', style: TextStyle(fontWeight: FontWeight.w700)),
+                onPressed: () =>
+                    Navigator.popUntil(context, (route) => route.isFirst),
+                style: ElevatedButton.styleFrom(
+                    backgroundColor: kPrimary,
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(30))),
+                child: const Text('Selesai',
+                    style: TextStyle(fontWeight: FontWeight.w700)),
               ),
             ),
           ],

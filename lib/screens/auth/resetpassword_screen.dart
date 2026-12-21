@@ -132,14 +132,44 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                         ),
                         const SizedBox(height: 4),
                         const Text(
-                          'Masukkan email akunmu. Kami akan mengirimkan kode OTP 6 digit untuk membuat kata sandi baru.',
+                          'Masukkan email akunmu untuk memulai pemulihan akses.',
                           style: TextStyle(
                             color: kTextSoft,
                             fontSize: 13.8,
                             height: 1.4,
                           ),
                         ),
-                        const SizedBox(height: 18),
+                        const SizedBox(height: 14),
+                        Container(
+                          padding: const EdgeInsets.all(11),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF4EEDF),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: const Color(0xFFE5DDC9)),
+                          ),
+                          child: const Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Icon(
+                                Icons.info_outline_rounded,
+                                color: kWarning,
+                                size: 17.7,
+                              ),
+                              SizedBox(width: 7),
+                              Expanded(
+                                child: Text(
+                                  'Kode OTP 6 digit akan dikirim ke email akunmu. Kode berlaku selama 5 menit.',
+                                  style: TextStyle(
+                                    color: kTextSoft,
+                                    fontSize: 11.2,
+                                    height: 1.4,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 15),
                         const Padding(
                           padding: EdgeInsets.only(bottom: 5),
                           child: Text(

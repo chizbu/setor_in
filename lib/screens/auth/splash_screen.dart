@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../services/notification_service.dart';
 import 'app_theme.dart';
 import 'dashboard_screen.dart';
 import 'login_screen.dart';
@@ -21,37 +22,51 @@ class _SplashScreenState extends State<SplashScreen> {
     _routeFromLaunch();
   }
 
-  Future<void> _routeFromLaunch() async {
-    // Keep the illustrated intro visible long enough to read, then continue
-    // through the same first-run/authentication flow as before.
-    await Future.delayed(const Duration(milliseconds: 2200));
-    final prefs = await SharedPreferences.getInstance();
+Future<void> _routeFromLaunch() async {
+  // Menampilkan splash screen selama beberapa saat.
+  await Future.delayed(const Duration(milliseconds: 2200));
+
+  final prefs = await SharedPreferences.getInstance();
+
+  if (!mounted) return;
+
+  if (prefs.getBool('isFirstRun') ?? true) {
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const OnboardingScreen(),
+      ),
+    );
+    return;
+  }
+
+  final token = prefs.getString('token');
+
+  if (token != null && token.isNotEmpty) {
+    await UserData().load();
+
+    // User masih login.
+    // Sinkronkan token FCM terbaru ke backend sebelum masuk dashboard.
+    await NotificationService.instance.syncCurrentToken();
+
     if (!mounted) return;
-
-    if (prefs.getBool('isFirstRun') ?? true) {
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (_) => const OnboardingScreen()),
-      );
-      return;
-    }
-
-    final token = prefs.getString('token');
-    if (token != null && token.isNotEmpty) {
-      await UserData().load();
-      if (!mounted) return;
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (_) => const DashboardScreen()),
-      );
-      return;
-    }
 
     Navigator.pushReplacement(
       context,
-      MaterialPageRoute(builder: (_) => const LoginScreen()),
+      MaterialPageRoute(
+        builder: (_) => const DashboardScreen(),
+      ),
     );
+    return;
   }
+
+  Navigator.pushReplacement(
+    context,
+    MaterialPageRoute(
+      builder: (_) => const LoginScreen(),
+    ),
+  );
+}
 
   @override
   Widget build(BuildContext context) {

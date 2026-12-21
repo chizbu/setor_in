@@ -66,14 +66,15 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
         if (decoded is List) {
           _messages.addAll(decoded
               .whereType<Map>()
-              .map((item) => _ChatMessage.fromJson(
-                  Map<String, dynamic>.from(item)))
+              .map((item) =>
+                  _ChatMessage.fromJson(Map<String, dynamic>.from(item)))
               .where((message) => message.text.isNotEmpty)
               .map((message) => _ChatMessage(
                     role: message.role,
                     text: message.text
                         .replaceAll('Asisten Setor.in', 'SetoBot')
-                        .replaceAll('Asisten sedang menyiapkan jawaban', 'SetoBot sedang menyiapkan jawaban'),
+                        .replaceAll('Asisten sedang menyiapkan jawaban',
+                            'SetoBot sedang menyiapkan jawaban'),
                   ))
               .take(100));
         }
@@ -92,9 +93,8 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
   Future<void> _saveHistory() async {
     final prefs = await SharedPreferences.getInstance();
     final saved = _messages.toList();
-    final trimmed = saved.length > 100
-        ? saved.sublist(saved.length - 100)
-        : saved;
+    final trimmed =
+        saved.length > 100 ? saved.sublist(saved.length - 100) : saved;
     await prefs.setString(
       _historyKey,
       jsonEncode(trimmed.map((message) => message.toJson()).toList()),
@@ -129,9 +129,8 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
               'content': message.text,
             })
         .toList();
-    final contextHistory = history.length > 10
-        ? history.sublist(history.length - 10)
-        : history;
+    final contextHistory =
+        history.length > 10 ? history.sublist(history.length - 10) : history;
 
     setState(() {
       _messages.add(_ChatMessage(role: 'user', text: question));
@@ -156,8 +155,8 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
           text: (result['reply'] ?? '').toString(),
         ));
       } else {
-        _errorText = (result['message'] ?? 'Asisten belum dapat menjawab.')
-            .toString();
+        _errorText =
+            (result['message'] ?? 'Asisten belum dapat menjawab.').toString();
       }
     });
     if (result['success'] == true) await _saveHistory();
@@ -214,10 +213,13 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
           icon: const Icon(Icons.arrow_back, color: kText),
         ),
         title: Row(children: [
-          ClipOval(child: Image.asset('assets/images/setobot-icon.png', width: 30, height: 30, fit: BoxFit.cover)),
+          ClipOval(
+              child: Image.asset('assets/images/setobot-icon.png',
+                  width: 30, height: 30, fit: BoxFit.cover)),
           const SizedBox(width: 8),
-          const Text('SetoBot', style: TextStyle(
-              color: kText, fontSize: 18.4, fontWeight: FontWeight.w800)),
+          const Text('SetoBot',
+              style: TextStyle(
+                  color: kText, fontSize: 18.4, fontWeight: FontWeight.w800)),
         ]),
         actions: [
           IconButton(
@@ -365,17 +367,22 @@ class _MessageBubble extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.only(bottom: 10),
         child: Row(
-          mainAxisAlignment: isUser ? MainAxisAlignment.end : MainAxisAlignment.start,
+          mainAxisAlignment:
+              isUser ? MainAxisAlignment.end : MainAxisAlignment.start,
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
             if (!isUser) ...[
-              ClipOval(child: Image.asset('assets/images/setobot-icon.png', width: 28, height: 28, fit: BoxFit.cover)),
+              ClipOval(
+                  child: Image.asset('assets/images/setobot-icon.png',
+                      width: 28, height: 28, fit: BoxFit.cover)),
               const SizedBox(width: 7),
             ],
             Flexible(
               child: Container(
-                constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * .82),
-                padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 12),
+                constraints: BoxConstraints(
+                    maxWidth: MediaQuery.sizeOf(context).width * .82),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 15, vertical: 12),
                 decoration: BoxDecoration(
                   color: isUser ? kPrimary : kSurface,
                   borderRadius: BorderRadius.only(
@@ -404,8 +411,13 @@ class _TypingBubble extends StatelessWidget {
   const _TypingBubble();
 
   @override
-  Widget build(BuildContext context) => Align(
-        alignment: Alignment.centerLeft,
+  Widget build(BuildContext context) {
+    final maxWidth = MediaQuery.sizeOf(context).width - 32;
+
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: maxWidth),
         child: Container(
           margin: const EdgeInsets.only(bottom: 10),
           padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
@@ -413,20 +425,38 @@ class _TypingBubble extends StatelessWidget {
               color: kSurface,
               borderRadius: BorderRadius.circular(18),
               border: Border.all(color: kBorder)),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            ClipOval(child: Image.asset('assets/images/setobot-icon.png', width: 22, height: 22, fit: BoxFit.cover)),
-            const SizedBox(width: 8),
-            SizedBox(
-              width: 15,
-              height: 15,
-              child: const CircularProgressIndicator(strokeWidth: 2),
-            ),
-            const SizedBox(width: 9),
-            const Text('SetoBot sedang menyiapkan jawaban…',
-                style: TextStyle(color: kTextSoft, fontSize: 13.8)),
-          ]),
+          child: Row(
+            children: [
+              ClipOval(
+                child: Image.asset(
+                  'assets/images/setobot-icon.png',
+                  width: 22,
+                  height: 22,
+                  fit: BoxFit.cover,
+                ),
+              ),
+              const SizedBox(width: 8),
+              const SizedBox(
+                width: 15,
+                height: 15,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+              const SizedBox(width: 9),
+              const Flexible(
+                child: Text(
+                  'SetoBot sedang menyiapkan jawaban…',
+                  softWrap: true,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: kTextSoft, fontSize: 13.8),
+                ),
+              ),
+            ],
+          ),
         ),
-      );
+      ),
+    );
+  }
 }
 
 class _SuggestionChip extends StatelessWidget {

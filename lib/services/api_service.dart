@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import '../screens/auth/user_data.dart';
 
 class ApiService {
   static final ApiService _instance = ApiService._internal();
@@ -64,6 +65,84 @@ class ApiService {
     } catch (_) {}
     return <String, dynamic>{};
   }
+
+  Future<Map<String, dynamic>> _postAuth(
+    String endpoint,
+    Map<String, dynamic> body, {
+    Duration timeout = const Duration(seconds: 25),
+  }) async {
+    try {
+      final response = await http
+          .post(
+            Uri.parse('$baseUrl/$endpoint'),
+            headers: {
+              'Content-Type': 'application/json',
+              'Accept': 'application/json',
+            },
+            body: jsonEncode(body),
+          )
+          .timeout(timeout);
+      final data = _decodeJsonObject(response.body);
+      final success = response.statusCode >= 200 &&
+          response.statusCode < 300 &&
+          data['status'] == true;
+      final result = <String, dynamic>{
+        'success': success,
+        'message': data['message']?.toString() ??
+            (success
+                ? 'Permintaan berhasil.'
+                : 'Permintaan tidak dapat diproses.'),
+      };
+      if (data['data'] is Map) {
+        result.addAll(Map<String, dynamic>.from(data['data'] as Map));
+      }
+      if (data['retry_after'] is num) {
+        result['retry_after'] = (data['retry_after'] as num).toInt();
+      }
+      if (data['sisa_percobaan'] is num) {
+        result['sisa_percobaan'] = (data['sisa_percobaan'] as num).toInt();
+      }
+      return result;
+    } catch (e) {
+      return {
+        'success': false,
+        'message': 'Tidak dapat terhubung ke server: $e',
+      };
+    }
+  }
+
+  Future<Map<String, dynamic>> forgotPassword(String email) => _postAuth(
+        'forgot-password',
+        {'email': email.trim().toLowerCase()},
+      );
+
+  Future<Map<String, dynamic>> resendPasswordOtp(String email) => _postAuth(
+        'forgot-password',
+        {'email': email.trim().toLowerCase()},
+      );
+
+  Future<Map<String, dynamic>> verifyResetOtp(String email, String kodeOtp) =>
+      _postAuth(
+        'verify-reset-otp',
+        {'email': email.trim().toLowerCase(), 'kode_otp': kodeOtp.trim()},
+        timeout: const Duration(seconds: 20),
+      );
+
+  Future<Map<String, dynamic>> resetPassword({
+    required String email,
+    required String resetToken,
+    required String password,
+    required String passwordConfirmation,
+  }) =>
+      _postAuth(
+        'reset-password',
+        {
+          'email': email.trim().toLowerCase(),
+          'reset_token': resetToken,
+          'password': password,
+          'password_confirmation': passwordConfirmation,
+        },
+      );
 
   Future<Map<String, dynamic>> register({
     required String nama,
@@ -221,167 +300,6 @@ class ApiService {
     }
   }
 
-  Future<Map<String, dynamic>> forgotPassword(String email) async {
-    try {
-      final response = await http
-          .post(
-            Uri.parse('$baseUrl/forgot-password'),
-            headers: {
-              'Content-Type': 'application/json',
-              'Accept': 'application/json',
-            },
-            body: jsonEncode({
-              'email': email,
-            }),
-          )
-          .timeout(const Duration(seconds: 25));
-
-      final data = _decodeJsonObject(response.body);
-
-      if (response.statusCode == 200 && data['status'] == true) {
-        final payload = data['data'] is Map
-            ? Map<String, dynamic>.from(data['data'] as Map)
-            : <String, dynamic>{};
-        return {
-          'success': true,
-          'message': data['message']?.toString() ??
-              'Kode OTP reset kata sandi telah dikirim ke email Anda.',
-          'expired_in_seconds': payload['expired_in_seconds'] is num
-              ? (payload['expired_in_seconds'] as num).toInt()
-              : 300,
-          'resend_after_seconds': payload['resend_after_seconds'] is num
-              ? (payload['resend_after_seconds'] as num).toInt()
-              : 60,
-        };
-      }
-
-      return {
-        'success': false,
-        'message': data['message']?.toString() ??
-            'Gagal mengirim kode OTP reset kata sandi.',
-        if (data['retry_after'] is num)
-          'retry_after': (data['retry_after'] as num).toInt(),
-      };
-    } catch (e) {
-      return {
-        'success': false,
-        'message': 'Tidak dapat terhubung ke server: $e',
-      };
-    }
-  }
-
-  Future<Map<String, dynamic>> verifyResetOtp(
-    String email,
-    String kodeOtp,
-  ) async {
-    try {
-      final response = await http
-          .post(
-            Uri.parse('$baseUrl/verify-reset-otp'),
-            headers: {
-              'Content-Type': 'application/json',
-              'Accept': 'application/json',
-            },
-            body: jsonEncode({
-              'email': email,
-              'kode_otp': kodeOtp,
-            }),
-          )
-          .timeout(const Duration(seconds: 20));
-
-      final data = _decodeJsonObject(response.body);
-
-      if (response.statusCode == 200 && data['status'] == true) {
-        final payload = data['data'] is Map
-            ? Map<String, dynamic>.from(data['data'] as Map)
-            : <String, dynamic>{};
-        return {
-          'success': true,
-          'message': data['message']?.toString() ??
-              'Kode OTP valid. Silakan buat kata sandi baru Anda.',
-          'reset_token': payload['reset_token']?.toString(),
-        };
-      }
-
-      return {
-        'success': false,
-        'message': data['message']?.toString() ??
-            'Kode OTP tidak valid atau sudah kadaluwarsa.',
-        if (data['sisa_percobaan'] is num)
-          'sisa_percobaan': (data['sisa_percobaan'] as num).toInt(),
-      };
-    } catch (e) {
-      return {
-        'success': false,
-        'message': 'Tidak dapat terhubung ke server: $e',
-      };
-    }
-  }
-
-  Future<Map<String, dynamic>> resetPassword({
-    required String email,
-    required String password,
-    required String passwordConfirmation,
-    String? resetToken,
-    String? kodeOtp,
-  }) async {
-    try {
-      final body = <String, dynamic>{
-        'email': email,
-        'password': password,
-        'password_confirmation': passwordConfirmation,
-      };
-      if (resetToken != null && resetToken.isNotEmpty) {
-        body['reset_token'] = resetToken;
-      } else if (kodeOtp != null && kodeOtp.isNotEmpty) {
-        body['kode_otp'] = kodeOtp;
-      }
-
-      final response = await http
-          .post(
-            Uri.parse('$baseUrl/reset-password'),
-            headers: {
-              'Content-Type': 'application/json',
-              'Accept': 'application/json',
-            },
-            body: jsonEncode(body),
-          )
-          .timeout(const Duration(seconds: 20));
-
-      final data = _decodeJsonObject(response.body);
-
-      if (response.statusCode == 200 && data['status'] == true) {
-        return {
-          'success': true,
-          'message': data['message']?.toString() ??
-              'Kata sandi berhasil diperbarui. Silakan masuk.',
-        };
-      }
-
-      if (data['errors'] is Map && (data['errors'] as Map).isNotEmpty) {
-        final errorValues = (data['errors'] as Map).values.first;
-        final firstMessage = errorValues is List && errorValues.isNotEmpty
-            ? errorValues.first.toString()
-            : errorValues?.toString();
-        return {
-          'success': false,
-          'message': firstMessage ?? 'Data reset kata sandi tidak valid.',
-        };
-      }
-
-      return {
-        'success': false,
-        'message':
-            data['message']?.toString() ?? 'Gagal memperbarui kata sandi.',
-      };
-    } catch (e) {
-      return {
-        'success': false,
-        'message': 'Tidak dapat terhubung ke server: $e',
-      };
-    }
-  }
-
   Future<Map<String, dynamic>> getDashboardData() async {
     final results =
         await Future.wait([getProfil(), getSaldo(), getRiwayatTransaksi()]);
@@ -446,64 +364,71 @@ class ApiService {
     if (rawBalance is! Map) return null;
     final data = Map<String, dynamic>.from(rawBalance);
     final saldo = data['saldo'];
-    final saldoPayload = saldo is Map
-        ? Map<String, dynamic>.from(saldo)
-        : data;
+    final saldoPayload = saldo is Map ? Map<String, dynamic>.from(saldo) : data;
     final scalarSaldo = saldo is num || saldo is String ? saldo : null;
     return saldoPayload['tersedia'] ??
         saldoPayload['saldo_tersedia'] ??
         data['saldo_tersedia'] ??
         data['saldo_rupiah'] ??
         (saldoPayload != data &&
-                (saldoPayload['saldo'] is num || saldoPayload['saldo'] is String)
+                (saldoPayload['saldo'] is num ||
+                    saldoPayload['saldo'] is String)
             ? saldoPayload['saldo']
             : null) ??
         scalarSaldo;
   }
 
-  Future<Map<String, dynamic>> getAktivitas() async {
-    final result = await getRiwayatTransaksi();
-    if (result['success'] != true) return result;
-    final payload = result['data'];
-    final List rows = payload is Map && payload['data'] is List
-        ? payload['data'] as List
-        : (payload is List ? payload : <dynamic>[]);
-    return {
-      'success': true,
-      'data': rows.whereType<Map>().map((row) {
-        final date = row['tgl_setor'] ?? row['created_at'] ?? '';
-        final weight = row['total_berat_kg'] ?? 0;
-        final status = (row['status'] ?? 'selesai').toString();
-        final details =
-            row['detail'] is List ? row['detail'] as List : <dynamic>[];
-        final bank = row['bank_sampah'] is Map
-            ? Map<String, dynamic>.from(row['bank_sampah'] as Map)
-            : <String, dynamic>{};
-        return <String, dynamic>{
-          'type': 'setor',
-          'title': 'Setoran #${row['id'] ?? '-'}',
-          'subtitle': '$weight kg sampah terpilah',
-          'detail': '$status • $date',
-          'status': status,
-          'date': date.toString(),
-          'total_weight': weight,
-          'total_amount': row['total_saldo'] ?? row['total_setoran'],
-          'bank_name': bank['nama_bank'],
-          'details': details.whereType<Map>().map((detail) {
-            final price = detail['harga_sampah'] is Map
-                ? Map<String, dynamic>.from(detail['harga_sampah'] as Map)
-                : <String, dynamic>{};
-            return <String, dynamic>{
-              'material':
-                  (price['jenis_sampah'] ?? 'Jenis tidak tersedia').toString(),
-              'weight': detail['berat_kg'],
-              'price_per_kg': price['harga_per_kg'],
-              'subtotal': detail['subtotal'],
-            };
-          }).toList(),
+  Future<Map<String, dynamic>> getAktivitas({int limit = 20}) async {
+    try {
+      final token = await getToken();
+
+      if (token == null) {
+        return {
+          'success': false,
+          'message': 'Token tidak tersedia',
         };
-      }).toList(),
-    };
+      }
+
+      final safeLimit = limit.clamp(1, 50);
+
+      final response = await http.get(
+        Uri.parse('$baseUrl/nasabah/aktivitas?limit=$safeLimit'),
+        headers: {
+          'Accept': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+      );
+
+      final data = _decodeJsonObject(response.body);
+
+      if (response.statusCode == 200 && data['status'] == true) {
+        final rawData = data['data'];
+
+        final rows = rawData is List
+            ? rawData
+                .whereType<Map>()
+                .map(
+                  (row) => Map<String, dynamic>.from(row),
+                )
+                .toList()
+            : <Map<String, dynamic>>[];
+
+        return {
+          'success': true,
+          'data': rows,
+        };
+      }
+
+      return {
+        'success': false,
+        'message': data['message'] ?? 'Gagal mengambil aktivitas terbaru',
+      };
+    } catch (e) {
+      return {
+        'success': false,
+        'message': 'Tidak dapat terhubung ke server: $e',
+      };
+    }
   }
 
   /// GET /api/nasabah/edukasi — Artikel edukasi dari Admin
@@ -770,33 +695,59 @@ class ApiService {
   }
 
   /// GET /api/nasabah/transaksi — Riwayat transaksi penyetoran
-  Future<Map<String, dynamic>> getRiwayatTransaksi({int page = 1}) async {
+  Future<Map<String, dynamic>> getRiwayatTransaksi({
+    int limit = 50,
+  }) async {
     try {
       final token = await getToken();
+
       if (token == null) {
-        return {'success': false, 'message': 'Token tidak tersedia'};
+        return {
+          'success': false,
+          'message': 'Token tidak tersedia',
+        };
       }
 
+      final safeLimit = limit.clamp(1, 100);
+
       final response = await http.get(
-        Uri.parse('$baseUrl/nasabah/transaksi?page=$page'),
+        Uri.parse(
+          '$baseUrl/nasabah/riwayat-transaksi?limit=$safeLimit',
+        ),
         headers: {
           'Accept': 'application/json',
           'Authorization': 'Bearer $token',
         },
       );
 
-      final data = jsonDecode(response.body);
+      final data = _decodeJsonObject(response.body);
+
       if (response.statusCode == 200 && data['status'] == true) {
-        return {'success': true, 'data': data['data']};
+        final rawData = data['data'];
+
+        final rows = rawData is List
+            ? rawData
+                .whereType<Map>()
+                .map(
+                  (row) => Map<String, dynamic>.from(row),
+                )
+                .toList()
+            : <Map<String, dynamic>>[];
+
+        return {
+          'success': true,
+          'data': rows,
+        };
       }
+
       return {
         'success': false,
-        'message': data['message'] ?? 'Gagal mengambil riwayat transaksi'
+        'message': data['message'] ?? 'Gagal mengambil riwayat transaksi',
       };
     } catch (e) {
       return {
         'success': false,
-        'message': 'Tidak dapat terhubung ke server: $e'
+        'message': 'Tidak dapat terhubung ke server: $e',
       };
     }
   }
@@ -807,14 +758,8 @@ class ApiService {
     return prefs.getString('token');
   }
 
-  // Fungsi Logout
   Future<void> logout() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove('token');
-    await prefs.remove('user_name');
-    await prefs.remove('user_email');
-    await prefs.remove('user_role');
-    await prefs.remove('setor_in_chat_history_v1');
+    await UserData().clearSession();
   }
 
   /// GET /api/nasabah/saldo — Ambil saldo, koin, dan riwayat penarikan
@@ -927,6 +872,60 @@ class ApiService {
     }
   }
 
+  ///
+  Future<Map<String, dynamic>> topUpEwallet({
+    required String metodeBayar,
+    required String namaPenerima,
+    required String nomorPenerima,
+    required int jumlah,
+  }) async {
+    try {
+      final token = await getToken();
+
+      if (token == null) {
+        return {
+          'success': false,
+          'message': 'Token tidak tersedia',
+        };
+      }
+
+      final response = await http.post(
+        Uri.parse('$baseUrl/nasabah/saldo/top-up-ewallet'),
+        headers: {
+          'Accept': 'application/json',
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({
+          'metode_bayar': metodeBayar,
+          'nama_penerima': namaPenerima,
+          'nomor_penerima': nomorPenerima,
+          'jumlah': jumlah,
+        }),
+      );
+
+      final data = _decodeJsonObject(response.body);
+
+      if (response.statusCode == 201 && data['status'] == true) {
+        return {
+          'success': true,
+          'message': data['message'] ?? 'Top-up E-wallet berhasil.',
+          'data': data['data'],
+        };
+      }
+
+      return {
+        'success': false,
+        'message': data['message'] ?? 'Top-up E-wallet gagal.',
+      };
+    } catch (e) {
+      return {
+        'success': false,
+        'message': 'Tidak dapat terhubung ke server: $e',
+      };
+    }
+  }
+
   /// POST /api/nasabah/saldo/set-pin — Set atau ubah PIN transaksi
   Future<Map<String, dynamic>> setPin({
     required String pin,
@@ -977,13 +976,13 @@ class ApiService {
       if (token == null || token.isEmpty) {
         return {
           'success': false,
-          'message': 'Sesi masuk tidak tersedia. Masuk kembali untuk memakai Asisten.',
+          'message':
+              'Sesi masuk tidak tersedia. Masuk kembali untuk memakai Asisten.',
         };
       }
 
-      final limitedHistory = history.length > 10
-          ? history.sublist(history.length - 10)
-          : history;
+      final limitedHistory =
+          history.length > 10 ? history.sublist(history.length - 10) : history;
       final response = await http
           .post(
             Uri.parse('$baseUrl/v1/chat'),
@@ -1000,7 +999,8 @@ class ApiService {
       final data = decoded is Map ? decoded : const <String, dynamic>{};
       if (response.statusCode == 200 && data['status'] == true) {
         final payload = data['data'];
-        final reply = payload is Map ? payload['reply']?.toString().trim() : null;
+        final reply =
+            payload is Map ? payload['reply']?.toString().trim() : null;
         if (reply != null && reply.isNotEmpty) {
           return {'success': true, 'reply': reply};
         }
@@ -1018,7 +1018,56 @@ class ApiService {
     } catch (_) {
       return {
         'success': false,
-        'message': 'Koneksi ke Asisten terputus. Periksa jaringan lalu coba lagi.',
+        'message':
+            'Koneksi ke Asisten terputus. Periksa jaringan lalu coba lagi.',
+      };
+    }
+  }
+  
+    Future<Map<String, dynamic>> registerFcmToken({
+    required String token,
+    required String platform,
+  }) async {
+    try {
+      final authToken = await getToken();
+
+      if (authToken == null || authToken.isEmpty) {
+        return {
+          'success': false,
+          'message': 'Token login belum tersedia',
+        };
+      }
+
+      final response = await http.post(
+        Uri.parse('$baseUrl/nasabah/fcm-token'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+          'Authorization': 'Bearer $authToken',
+        },
+        body: jsonEncode({
+          'fcm_token': token,
+          'platform': platform,
+        }),
+      );
+
+      final data = _decodeJsonObject(response.body);
+
+      final success = response.statusCode >= 200 &&
+          response.statusCode < 300 &&
+          data['status'] == true;
+
+      return {
+        'success': success,
+        'message': data['message']?.toString() ??
+            (success
+                ? 'Token notifikasi berhasil disimpan'
+                : 'Gagal menyimpan token notifikasi'),
+      };
+    } catch (e) {
+      return {
+        'success': false,
+        'message': 'Gagal menyimpan token notifikasi: $e',
       };
     }
   }

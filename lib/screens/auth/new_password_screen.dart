@@ -6,14 +6,12 @@ import 'login_screen.dart';
 
 class NewPasswordScreen extends StatefulWidget {
   final String email;
-  final String otp;
-  final String? resetToken;
+  final String resetToken;
 
   const NewPasswordScreen({
     super.key,
     required this.email,
-    required this.otp,
-    this.resetToken,
+    required this.resetToken,
   });
 
   @override
@@ -54,10 +52,9 @@ class _NewPasswordScreenState extends State<NewPasswordScreen> {
 
     final result = await ApiService().resetPassword(
       email: widget.email,
+      resetToken: widget.resetToken,
       password: password,
       passwordConfirmation: confirm,
-      resetToken: widget.resetToken,
-      kodeOtp: widget.otp,
     );
 
     if (!mounted) return;
@@ -67,7 +64,7 @@ class _NewPasswordScreenState extends State<NewPasswordScreen> {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(
           (result['message'] ??
-                  'Kata sandi berhasil diperbarui. Silakan masuk.')
+                  'Kata sandi berhasil diperbarui. Silakan masuk kembali.')
               .toString(),
         ),
         backgroundColor: kPrimary,
@@ -123,8 +120,8 @@ class _NewPasswordScreenState extends State<NewPasswordScreen> {
                     : 'Sembunyikan kata sandi',
                 icon: Icon(
                   obscure
-                      ? Icons.visibility_outlined
-                      : Icons.visibility_off_outlined,
+                      ? Icons.visibility_off_outlined
+                      : Icons.visibility_outlined,
                   size: 20.1,
                 ),
                 onPressed: onToggle,
@@ -204,7 +201,7 @@ class _NewPasswordScreenState extends State<NewPasswordScreen> {
                       ),
                       const SizedBox(height: 5),
                       const Text(
-                        'Kata sandi baru minimal 8 karakter.',
+                        'OTP sudah terverifikasi. Kata sandi baru minimal 8 karakter.',
                         style: TextStyle(color: kTextSoft, fontSize: 13.8),
                       ),
                       const SizedBox(height: 17),

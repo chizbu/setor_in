@@ -77,7 +77,7 @@ class _OtpScreenState extends State<OtpScreen> {
     FocusScope.of(context).unfocus();
     setState(() => _isResending = true);
     final result = widget.source == 'reset_password'
-        ? await ApiService().forgotPassword(widget.email)
+        ? await ApiService().resendPasswordOtp(widget.email)
         : await ApiService().resendOtp(widget.email);
     if (!mounted) return;
     setState(() => _isResending = false);
@@ -142,13 +142,21 @@ class _OtpScreenState extends State<OtpScreen> {
           (route) => false,
         );
       } else if (widget.source == 'reset_password') {
+        final resetToken = result['reset_token']?.toString();
+        if (resetToken == null || resetToken.isEmpty) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('Sesi reset tidak diterima. Silakan minta OTP baru.'),
+            backgroundColor: kDanger,
+            behavior: SnackBarBehavior.floating,
+          ));
+          return;
+        }
         Navigator.push(
           context,
           MaterialPageRoute(
             builder: (_) => NewPasswordScreen(
               email: widget.email,
-              otp: otp,
-              resetToken: result['reset_token']?.toString(),
+              resetToken: resetToken,
             ),
           ),
         );
