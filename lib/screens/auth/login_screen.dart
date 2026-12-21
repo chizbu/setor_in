@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../services/api_service.dart';
+import '../../services/notification_service.dart';
 import 'app_theme.dart';
 import 'captcha_field.dart';
 import 'dashboard_screen.dart';
@@ -30,29 +31,45 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  Future<void> _handleMasuk() async {
-    if (!_formKey.currentState!.validate()) return;
-    FocusScope.of(context).unfocus();
-    setState(() => _isLoading = true);
-    final result = await ApiService().login(
-      _emailController.text.trim(),
-      _passwordController.text,
-    );
+Future<void> _handleMasuk() async {
+  if (!_formKey.currentState!.validate()) return;
+
+  FocusScope.of(context).unfocus();
+  setState(() => _isLoading = true);
+
+  final result = await ApiService().login(
+    _emailController.text.trim(),
+    _passwordController.text,
+  );
+
+  if (!mounted) return;
+
+  setState(() => _isLoading = false);
+
+  if (result['success'] == true) {
+    // Login sudah berhasil dan token Sanctum sudah tersimpan.
+    // Sekarang sinkronkan token FCM perangkat ke backend.
+    await NotificationService.instance.syncCurrentToken();
+
     if (!mounted) return;
-    setState(() => _isLoading = false);
-    if (result['success'] == true) {
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (_) => const DashboardScreen()),
-      );
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content:
-            Text(result['message'] ?? 'Email atau kata sandi belum sesuai.'),
+
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const DashboardScreen(),
+      ),
+    );
+  } else {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          result['message'] ?? 'Email atau kata sandi belum sesuai.',
+        ),
         behavior: SnackBarBehavior.floating,
-      ));
-    }
+      ),
+    );
   }
+}
 
   @override
   Widget build(BuildContext context) {

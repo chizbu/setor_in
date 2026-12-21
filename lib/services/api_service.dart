@@ -1023,4 +1023,52 @@ class ApiService {
       };
     }
   }
+  
+    Future<Map<String, dynamic>> registerFcmToken({
+    required String token,
+    required String platform,
+  }) async {
+    try {
+      final authToken = await getToken();
+
+      if (authToken == null || authToken.isEmpty) {
+        return {
+          'success': false,
+          'message': 'Token login belum tersedia',
+        };
+      }
+
+      final response = await http.post(
+        Uri.parse('$baseUrl/nasabah/fcm-token'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+          'Authorization': 'Bearer $authToken',
+        },
+        body: jsonEncode({
+          'fcm_token': token,
+          'platform': platform,
+        }),
+      );
+
+      final data = _decodeJsonObject(response.body);
+
+      final success = response.statusCode >= 200 &&
+          response.statusCode < 300 &&
+          data['status'] == true;
+
+      return {
+        'success': success,
+        'message': data['message']?.toString() ??
+            (success
+                ? 'Token notifikasi berhasil disimpan'
+                : 'Gagal menyimpan token notifikasi'),
+      };
+    } catch (e) {
+      return {
+        'success': false,
+        'message': 'Gagal menyimpan token notifikasi: $e',
+      };
+    }
+  }
 }
