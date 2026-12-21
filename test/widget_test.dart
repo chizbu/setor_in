@@ -323,7 +323,6 @@ void main() {
     await tester.pumpWidget(const MaterialApp(
       home: NewPasswordScreen(
         email: 'nasabah@example.com',
-        otp: '123456',
         resetToken: 'token-uji',
       ),
     ));
