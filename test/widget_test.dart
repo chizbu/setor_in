@@ -6,8 +6,10 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:proyek_2_setor_in/main.dart';
 import 'package:proyek_2_setor_in/screens/auth/harga_sampah_screen.dart';
+import 'package:proyek_2_setor_in/screens/auth/new_password_screen.dart';
 import 'package:proyek_2_setor_in/screens/auth/otp_screen.dart';
 import 'package:proyek_2_setor_in/screens/auth/register_screen.dart';
+import 'package:proyek_2_setor_in/screens/auth/resetpassword_screen.dart';
 import 'package:proyek_2_setor_in/screens/auth/setor_sampah_screen.dart';
 import 'package:proyek_2_setor_in/screens/auth/dashboard_screen.dart';
 import 'package:proyek_2_setor_in/screens/auth/chatbot_screen.dart';
@@ -235,5 +237,26 @@ void main() {
     // Setelah cooldown selesai, tombol Kirim ulang OTP muncul
     await tester.pump(const Duration(seconds: 2));
     expect(find.text('Kirim ulang OTP'), findsOneWidget);
+  });
+
+  testWidgets('Reset password screens use live OTP flow instead of unavailable notice',
+      (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: ResetPasswordScreen()));
+    expect(find.text('Kirim kode OTP'), findsOneWidget);
+    expect(find.textContaining('belum tersedia'), findsNothing);
+
+    await tester.tap(find.text('Kirim kode OTP'));
+    await tester.pumpAndSettle();
+    expect(find.text('Email wajib diisi.'), findsOneWidget);
+
+    await tester.pumpWidget(const MaterialApp(
+      home: NewPasswordScreen(
+        email: 'nasabah@example.com',
+        otp: '123456',
+        resetToken: 'token-uji',
+      ),
+    ));
+    expect(find.text('Simpan kata sandi baru'), findsOneWidget);
+    expect(find.textContaining('belum menyediakan'), findsNothing);
   });
 }
