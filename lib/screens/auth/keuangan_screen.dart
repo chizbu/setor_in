@@ -269,30 +269,33 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
 
           final listPenarikan = data['riwayat_penarikan'] as List;
           for (var p in listPenarikan) {
-            final tglStr = p['tgl_pengajuan'] ?? p['created_at'] ?? '';
-            final tgl = RiwayatStore._fmtDate(tglStr);
-            final waktu = DateTime.tryParse(tglStr) ?? DateTime.now();
+            final tglStr = p['tgl_pengajuan'] ??
+                p['tgl_penarikan'] ??
+                p['diproses_at'] ??
+                p['created_at'] ??
+                '';
+            final tgl = RiwayatStore._fmtDate(tglStr.toString());
+            final waktu =
+                DateTime.tryParse(tglStr.toString()) ?? DateTime.now();
+            final metode =
+                (p['metode_bayar'] ?? p['nama_tujuan'] ?? '').toString();
+            final rekening =
+                (p['no_rekening'] ?? p['nomor_tujuan'] ?? '-').toString();
+            final nominal = p['jumlah_tarik'] ?? p['nominal'] ?? 0;
+            final isTunai = metode.toLowerCase().contains('tunai');
             RiwayatStore.data.add(RiwayatTransaksi(
-              jenis: (p['metode_bayar'] ?? '')
-                      .toString()
-                      .toLowerCase()
-                      .contains('tunai')
-                  ? JenisTransaksi.cash
-                  : JenisTransaksi.transfer,
-              judul: (p['metode_bayar'] ?? '')
-                      .toString()
-                      .toLowerCase()
-                      .contains('tunai')
+              jenis: isTunai ? JenisTransaksi.cash : JenisTransaksi.transfer,
+              judul: isTunai
                   ? 'Tarik tunai'
-                  : 'Top-up ke ${p['metode_bayar']}',
-              subjudul: p['no_rekening'] ?? '-',
+                  : 'Top-up ke ${metode.isEmpty ? 'E-wallet' : metode}',
+              subjudul: rekening,
               tanggal: tgl,
-              nominal: '-Rp ${_fmtNominal(p['jumlah_tarik'] ?? 0)}',
+              nominal: '-Rp ${_fmtNominal(nominal)}',
               isPlus: false,
-              status: p['status'] ?? 'pending',
+              status: (p['status'] ?? 'pending').toString(),
               id: p['id']?.toString() ?? 'TR-${p['id']}',
-              metodeBayar: p['metode_bayar'],
-              noRekening: p['no_rekening'],
+              metodeBayar: metode,
+              noRekening: rekening,
               waktu: waktu,
             ));
           }
@@ -375,7 +378,7 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
                 _isLoading
                     ? 'Memuat...'
                     : _showSaldo
-                        ? 'Rp ${_saldo.toStringAsFixed(0)}'
+                        ? 'Rp ${_fmtNominal(_saldo)}'
                         : 'Rp ••••••••',
                 style: const TextStyle(
                     color: Colors.white,
@@ -399,7 +402,7 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
                           color: Colors.amber, size: AppIconSize.sm),
                       const SizedBox(width: 4),
                       Text(
-                        'Saldo diproses: Rp ${_userData.saldoTertahan.toStringAsFixed(0)}',
+                        'Saldo diproses: Rp ${_fmtNominal(_userData.saldoTertahan)}',
                         style: const TextStyle(
                             color: Colors.amber,
                             fontSize: AppTypography.caption,
