@@ -237,23 +237,28 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
       if (res['success']) {
         final data = res['data'];
 
-        // Parse jumlah saldo dengan aman
-        dynamic jumlahSaldoRaw =
-            data['saldo'] != null ? data['saldo']['jumlah_saldo'] : 0;
+        // Parse jumlah saldo dengan aman (utamakan Proyek 3 `tersedia`/`saldo_tersedia`)
+        dynamic jumlahSaldoRaw = ApiService.extractSaldoTersedia(data) ?? 0;
         double saldoParsed = 0;
         if (jumlahSaldoRaw is num) saldoParsed = jumlahSaldoRaw.toDouble();
-        if (jumlahSaldoRaw is String)
+        if (jumlahSaldoRaw is String) {
           saldoParsed = double.tryParse(jumlahSaldoRaw) ?? 0;
+        }
 
         _userData.saldo = saldoParsed;
 
-        // Parse saldo_tertahan dan has_pin
-        dynamic tertahanRaw = data['saldo_tertahan'] ?? 0;
-        if (tertahanRaw is num)
+        // Parse saldo_ditahan / saldo_tertahan dan has_pin
+        final saldoObj = data is Map && data['saldo'] is Map ? data['saldo'] as Map : null;
+        dynamic tertahanRaw = (data is Map ? (data['saldo_ditahan'] ?? data['saldo_tertahan']) : null) ??
+            saldoObj?['ditahan'] ??
+            0;
+        if (tertahanRaw is num) {
           _userData.saldoTertahan = tertahanRaw.toDouble();
-        if (tertahanRaw is String)
+        }
+        if (tertahanRaw is String) {
           _userData.saldoTertahan = double.tryParse(tertahanRaw) ?? 0;
-        _userData.hasPin = data['has_pin'] == true;
+        }
+        _userData.hasPin = data is Map && data['has_pin'] == true;
 
         await _userData.simpan(); // Sinkronisasi lokal
 
